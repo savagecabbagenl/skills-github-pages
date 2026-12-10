@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Back Log">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Back Log</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --muted:#667; --accent:#1f3a5f; --accent2:#2f6fb0; --line:#dde1e6; --warn:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111418; --card:#1b1f25; --ink:#e8eaed; --muted:#9aa0a6; --accent:#8ab4f8; --accent2:#8ab4f8; --line:#2c323a; --warn:#f28b82; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--ink);
+         padding: env(safe-area-inset-top) 0 calc(70px + env(safe-area-inset-bottom)); }
+  header { padding:14px 16px 6px; }
+  h1 { font-size:22px; margin:0; }
+  .sub { color:var(--muted); font-size:13px; }
+  .card { background:var(--card); margin:12px; padding:14px; border-radius:14px; border:1px solid var(--line); }
+  h2 { font-size:16px; margin:0 0 10px; }
+  label { display:block; font-size:14px; color:var(--muted); margin:12px 0 6px; }
+  input[type=number], input[type=datetime-local], input[type=text], textarea, select {
+    width:100%; font-size:16px; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  textarea { min-height:70px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; }
+  .seg button { flex:1 1 auto; min-width:56px; padding:10px 8px; border-radius:10px; border:1px solid var(--line);
+                background:var(--bg); color:var(--ink); font-size:15px; }
+  .seg button.on { background:var(--accent2); color:#fff; border-color:var(--accent2); }
+  .scale button { min-width:0; flex:1 1 0; padding:10px 0; }
+  .primary { width:100%; margin-top:16px; padding:14px; font-size:17px; font-weight:600; border:0; border-radius:12px;
+             background:var(--accent2); color:#fff; }
+  .ghost { padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font-size:15px; }
+  .danger { color:var(--warn); }
+  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line);
+        padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex:1; padding:12px 0 14px; border:0; background:none; color:var(--muted); font-size:13px; }
+  nav button.on { color:var(--accent2); font-weight:600; }
+  nav b { display:block; font-size:20px; }
+  .view { display:none; } .view.on { display:block; }
+  .entry { border-top:1px solid var(--line); padding:10px 0; font-size:14px; }
+  .entry:first-child { border-top:0; }
+  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:var(--bg); border:1px solid var(--line); margin-right:6px; }
+  .tag.ep { background:var(--warn); color:#fff; border-color:var(--warn); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat { background:var(--bg); border-radius:10px; padding:10px; }
+  .stat .v { font-size:22px; font-weight:700; }
+  .stat .k { font-size:12px; color:var(--muted); }
+  .hint { font-size:12px; color:var(--muted); margin-top:4px; }
+  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 16px;
+           border-radius:999px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Back Log</h1>
+  <div class="sub">Data stays on this phone only. Export regularly to keep a backup.</div>
+</header>
+
+<!-- DAILY -->
+<section class="view on" id="v-daily">
+  <div class="card">
+    <h2>Daily check-in</h2>
+    <label>Date</label>
+    <input type="date" id="d-date">
+
+    <label>Morning stiffness (minutes)</label>
+    <div class="seg" data-f="amStiff" data-opts="0,5,15,30,45,60,90,120+"></div>
+
+    <label>Stiffness eased by</label>
+    <div class="seg" data-f="easedBy" data-opts="Movement,Rest,Neither,N/A"></div>
+
+    <label>Night pain woke me</label>
+    <div class="seg" data-f="night" data-opts="No,Before 2am,After 2am,Both"></div>
+
+    <label>Back pain now (0–10)</label>
+    <div class="seg scale" data-f="pain" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Worst back pain today (0–10)</label>
+    <div class="seg scale" data-f="painMax" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Tension building (pre-spasm feeling)</label>
+    <div class="seg" data-f="tension" data-opts="None,Mild,Moderate,Strong"></div>
+
+    <label>Neck stiffness</label>
+    <div class="seg" data-f="neck" data-opts="No,Mild,Marked"></div>
+
+    <label>Other joints / entheses</label>
+    <div class="seg multi" data-f="joints" data-opts="R knee swollen,L hip pain,R elbow (medial),Heel/Achilles,Fingers/toes,Buttock pain"></div>
+
+    <label>Celecoxib (mg today)</label>
+    <div class="seg" data-f="celecoxib" data-opts="0,100,200,400"></div>
+
+    <label>Acetaminophen (mg today)</label>
+    <input type="number" inputmode="numeric" id="d-apap" placeholder="e.g. 1000">
+
+    <label>Lead apron hours</label>
+    <input type="number" inputmode="decimal" id="d-apron" placeholder="e.g. 4">
+
+    <label>Skin (psoriasis) today</label>
+    <div class="seg" data-f="skin" data-opts="Clear,Mild,Moderate,Bad"></div>
+
+    <label>Fingertip-to-floor (cm, optional)</label>
+    <input type="number" inputmode="decimal" id="d-ftf" placeholder="distance from fingertips to floor">
+    <div class="hint">Same time of day, same shoes, knees straight. Lower = more flexion.</div>
+
+    <label>Notes</label>
+    <textarea id="d-notes"></textarea>
+
+    <button class="primary" id="save-daily">Save daily entry</button>
+  </div>
+</section>
+
+<!-- EPISODE -->
+<section class="view" id="v-episode">
+  <div class="card">
+    <h2>Spasm / tweak episode</h2>
+    <label>When</label>
+    <input type="datetime-local" id="e-when">
+
+    <label>Side</label>
+    <div class="seg" data-f="side" data-opts="Left,Right,Central,Both"></div>
+
+    <label>Trigger</label>
+    <div class="seg" data-f="trigger" data-opts="Pulling on pants,Shoes/socks,Bending to pick up,Single-leg lean,Sitting/slouch,Cough/sneeze,Lifting,Exercise,Unknown,Other"></div>
+    <input type="text" id="e-trigger-other" placeholder="Describe trigger" style="margin-top:8px">
+
+    <label>Time since getting up</label>
+    <div class="seg" data-f="sinceUp" data-opts="<30 min,30–60 min,1–3 h,>3 h"></div>
+
+    <label>Tension phase before it</label>
+    <div class="seg" data-f="preTension" data-opts="No,Minutes,Hours,Days"></div>
+
+    <label>Peak severity (0–10)</label>
+    <div class="seg scale" data-f="severity" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Pain location</label>
+    <div class="seg" data-f="location" data-opts="Paraspinal at belt,Below belt / dimple,Buttock,Midline,Diffuse"></div>
+
+    <label>Radiates to leg</label>
+    <div class="seg" data-f="radiates" data-opts="No,Buttock/thigh,Below knee"></div>
+
+    <label>Days to recover (fill in later)</label>
+    <input type="number" inputmode="decimal" id="e-days" placeholder="e.g. 1">
+
+    <label>Notes</label>
+    <textarea id="e-notes"></textarea>
+
+    <button class="primary" id="save-episode">Save episode</button>
+  </div>
+</section>
+
+<!-- HISTORY -->
+<section class="view" id="v-history">
+  <div class="card">
+    <h2>Last 14 days</h2>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div class="card">
+    <h2>Entries</h2>
+    <div id="list"></div>
+  </div>
+  <div class="card">
+    <h2>Backup and export</h2>
+    <div class="row">
+      <button class="ghost" id="exp-csv">Export CSV</button>
+      <button class="ghost" id="exp-json">Backup (JSON)</button>
+      <label class="ghost" style="margin:0;color:var(--ink)">Restore<input type="file" id="imp-json" accept=".json,application/json" hidden></label>
+    </div>
+    <div class="hint">Tip: in Safari tap Share, then Add to Home Screen, so it opens like an app.</div>
+  </div>
+</section>
+
+<nav>
+  <button class="on" data-v="daily"><b>☀︎</b>Daily</button>
+  <button data-v="episode"><b>⚡︎</b>Episode</button>
+  <button data-v="history"><b>☰</b>History</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+const KEY = 'backlog.v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+const store = (a) => localStorage.setItem(KEY, JSON.stringify(a));
+let entries = load();
+let editingId = null;
+
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const pad = n => String(n).padStart(2,'0');
+const today = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const nowLocal = () => { const d=new Date(); return `${today()}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1600); }
+
+// Build segmented controls
+$$('.seg').forEach(seg => {
+  const multi = seg.classList.contains('multi');
+  seg.dataset.opts.split(',').forEach(o => {
+    const b = document.createElement('button'); b.type='button'; b.textContent=o; b.dataset.val=o;
+    b.onclick = () => {
+      if (multi) b.classList.toggle('on');
+      else { const was=b.classList.contains('on'); $$('button',seg).forEach(x=>x.classList.remove('on')); if(!was) b.classList.add('on'); }
+    };
+    seg.appendChild(b);
+  });
+});
+const getSeg = (root, f) => {
+  const seg = $(`.seg[data-f="${f}"]`, root);
+  const on = $$('button.on', seg).map(b=>b.dataset.val);
+  return seg.classList.contains('multi') ? on : (on[0] ?? '');
+};
+const setSeg = (root, f, v) => {
+  const seg = $(`.seg[data-f="${f}"]`, root); if(!seg) return;
+  const vals = Array.isArray(v) ? v : [v];
+  $$('button', seg).forEach(b => b.classList.toggle('on', vals.includes(b.dataset.val)));
+};
+
+function resetDaily(){ const r=$('#v-daily'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
+  $('#d-date').value=today(); ['#d-apap','#d-apron','#d-ftf','#d-notes'].forEach(s=>$(s).value='');
+  const last = [...entries].reverse().find(e=>e.type==='daily');
+  if (last && last.celecoxib!=='') setSeg(r,'celecoxib',last.celecoxib); // carry over usual dose
+  $('#save-daily').textContent='Save daily entry'; }
+function resetEpisode(){ const r=$('#v-episode'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
+  $('#e-when').value=nowLocal(); ['#e-trigger-other','#e-days','#e-notes'].forEach(s=>$(s).value='');
+  $('#save-episode').textContent='Save episode'; }
+
+const DAILY_SEGS = ['amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
+const EP_SEGS = ['side','trigger','sinceUp','preTension','severity','location','radiates'];
+
+$('#save-daily').onclick = () => {
+  const r=$('#v-daily');
+  const e = { id: editingId || crypto.randomUUID(), type:'daily', date: $('#d-date').value || today(), savedAt: new Date().toISOString(),
+    apap: $('#d-apap').value, apronHours: $('#d-apron').value, fingertipFloorCm: $('#d-ftf').value, notes: $('#d-notes').value };
+  DAILY_SEGS.forEach(f => e[f]=getSeg(r,f));
+  upsert(e); resetDaily(); toast('Daily entry saved');
+};
+$('#save-episode').onclick = () => {
+  const r=$('#v-episode');
+  const when = $('#e-when').value || nowLocal();
+  const e = { id: editingId || crypto.randomUUID(), type:'episode', date: when.slice(0,10), when, savedAt: new Date().toISOString(),
+    triggerOther: $('#e-trigger-other').value, recoveryDays: $('#e-days').value, notes: $('#e-notes').value };
+  EP_SEGS.forEach(f => e[f]=getSeg(r,f));
+  upsert(e); resetEpisode(); toast('Episode saved');
+};
+function upsert(e){ const i=entries.findIndex(x=>x.id===e.id); if(i>=0) entries[i]=e; else entries.push(e);
+  entries.sort((a,b)=>(a.when||a.date).localeCompare(b.when||b.date)); store(entries); editingId=null; render(); }
+
+function edit(id){
+  const e = entries.find(x=>x.id===id); if(!e) return; editingId=id;
+  if (e.type==='daily'){ const r=$('#v-daily'); show('daily'); $('#d-date').value=e.date; $('#d-apap').value=e.apap||''; $('#d-apron').value=e.apronHours||'';
+    $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-daily').textContent='Update entry'; }
+  else { const r=$('#v-episode'); show('episode'); $('#e-when').value=e.when; $('#e-trigger-other').value=e.triggerOther||''; $('#e-days').value=e.recoveryDays||'';
+    $('#e-notes').value=e.notes||''; EP_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-episode').textContent='Update episode'; }
+  window.scrollTo(0,0);
+}
+function del(id){ if(!confirm('Delete this entry?')) return; entries=entries.filter(x=>x.id!==id); store(entries); render(); }
+
+const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function render(){
+  // stats
+  const cutoff = new Date(Date.now()-14*864e5).toISOString().slice(0,10);
+  const recent = entries.filter(e=>e.date>=cutoff);
+  const daily = recent.filter(e=>e.type==='daily');
+  const num = v => v===''||v==null ? null : parseFloat(String(v).replace('+',''));
+  const avg = a => { const v=a.filter(x=>x!=null&&!isNaN(x)); return v.length? (v.reduce((s,x)=>s+x,0)/v.length).toFixed(1) : '–'; };
+  const stats = [
+    ['Avg AM stiffness (min)', avg(daily.map(e=>num(e.amStiff)))],
+    ['Avg worst pain', avg(daily.map(e=>num(e.painMax)))],
+    ['Nights woken after 2am', daily.filter(e=>e.night==='After 2am'||e.night==='Both').length + ' / ' + daily.length],
+    ['Episodes', recent.filter(e=>e.type==='episode').length],
+  ];
+  $('#stats').innerHTML = stats.map(([k,v])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
+  // list
+  const list = [...entries].reverse().slice(0,200);
+  $('#list').innerHTML = list.length ? list.map(e => {
+    let body;
+    if (e.type==='daily') body = [
+      e.amStiff!=='' && `AM stiffness ${e.amStiff} min`, e.easedBy && `eased by ${e.easedBy.toLowerCase()}`,
+      e.night && e.night!=='No' && `woke ${e.night.toLowerCase()}`, e.painMax!=='' && `worst ${e.painMax}/10`,
+      e.celecoxib!=='' && `celecoxib ${e.celecoxib}`, e.joints?.length && e.joints.join(', ') ].filter(Boolean).join(' · ');
+    else body = [ e.side, e.trigger==='Other'? e.triggerOther : e.trigger, e.severity!=='' && `${e.severity}/10`, e.sinceUp && `${e.sinceUp} after rising`,
+      e.preTension && e.preTension!=='No' && `tension ${e.preTension.toLowerCase()}` ].filter(Boolean).join(' · ');
+    return `<div class="entry"><span class="tag ${e.type==='episode'?'ep':''}">${e.type==='episode'?'Episode':'Daily'}</span>
+      <b>${esc(e.type==='episode'? e.when.replace('T',' ') : e.date)}</b><div>${esc(body)}</div>
+      ${e.notes?`<div class="hint">${esc(e.notes)}</div>`:''}
+      <div class="row"><button class="ghost" onclick="edit('${e.id}')">Edit</button><button class="ghost danger" onclick="del('${e.id}')">Delete</button></div></div>`;
+  }).join('') : '<div class="hint">No entries yet.</div>';
+}
+
+// export
+async function shareOrDownload(name, text, mime){
+  const file = new File([text], name, {type:mime});
+  if (navigator.canShare && navigator.canShare({files:[file]})) { try { await navigator.share({files:[file], title:name}); return; } catch(e){ if(e.name==='AbortError') return; } }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$('#exp-csv').onclick = () => {
+  const cols = ['type','date','when',...DAILY_SEGS,'apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays','notes','savedAt'];
+  const cell = v => { v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
+  const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c])).join(','))].join('\n');
+  shareOrDownload(`backlog-${today()}.csv`, csv, 'text/csv');
+};
+$('#exp-json').onclick = () => shareOrDownload(`backlog-backup-${today()}.json`, JSON.stringify(entries,null,1), 'application/json');
+$('#imp-json').onchange = async ev => {
+  const f = ev.target.files[0]; if(!f) return;
+  try { const data = JSON.parse(await f.text()); if(!Array.isArray(data)) throw 0;
+    const ids = new Set(entries.map(e=>e.id)); let n=0; data.forEach(e=>{ if(e&&e.id&&!ids.has(e.id)){ entries.push(e); n++; } });
+    entries.sort((a,b)=>(a.when||a.date).localeCompare(b.when||b.date)); store(entries); render(); toast(`Restored ${n} entries`);
+  } catch { toast('Could not read that file'); }
+  ev.target.value='';
+};
+
+// nav
+function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)); $$('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); if(v==='history') render(); }
+$$('nav button').forEach(b=>b.onclick=()=>{ editingId=null; show(b.dataset.v); });
+
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+resetDaily(); resetEpisode(); render();
+</script>
+</body>
+</html>
