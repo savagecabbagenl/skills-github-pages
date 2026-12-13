@@ -1,6 +1,6 @@
 // Offline cache for the app shell only. No health data passes through here; entries live in localStorage.
-const CACHE = 'healthlog-v3';
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon.png'];
+const CACHE = 'healthlog-v4';
+const SHELL = ['./', 'index.html', 'food.js', 'manifest.json', 'icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 // Network first so updates show up straight away; fall back to the cache when offline.

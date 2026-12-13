@@ -24,7 +24,7 @@
   .card { background:var(--card); margin:12px; padding:14px; border-radius:14px; border:1px solid var(--line); }
   h2 { font-size:16px; margin:0 0 10px; }
   label { display:block; font-size:14px; color:var(--muted); margin:12px 0 6px; }
-  input[type=number], input[type=datetime-local], input[type=text], textarea, select {
+  input[type=number], input[type=datetime-local], input[type=text], input[type=search], input[type=date], textarea, select {
     width:100%; font-size:16px; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
   textarea { min-height:70px; }
   .seg { display:flex; flex-wrap:wrap; gap:6px; }
@@ -83,6 +83,21 @@
   .ex .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0; }
   .exhead { font-size:11px; color:var(--muted); }
   .tag.wo { background:#2e7d32; color:#fff; border-color:#2e7d32; }
+  .bar { height:8px; border-radius:99px; background:var(--bg); margin-top:10px; overflow:hidden; } .bar div { height:100%; }
+  .meal { border-top:1px solid var(--line); padding:10px 0; } .meal:first-child { border-top:0; }
+  .mealhead { display:flex; justify-content:space-between; align-items:baseline; }
+  .fitem, .fres { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .fres { grid-template-columns:1fr auto; cursor:pointer; }
+  .kc { font-weight:600; text-align:right; }
+  .fitem .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0 4px; }
+  .rgroup { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 2px; }
+  .full { position:fixed; inset:0; background:var(--bg); z-index:15; display:none; overflow:auto; padding:env(safe-area-inset-top) 0 40px; }
+  .full.on { display:block; }
+  .searchbar { position:sticky; top:0; background:var(--bg); padding:10px 12px; display:flex; gap:6px; z-index:2; }
+  .searchbar input { flex:1; }
+  #scanbox { display:none; margin:0 12px; position:relative; }
+  #scanbox video { width:100%; border-radius:12px; background:#000; max-height:45vh; object-fit:cover; }
+  .daynav { display:flex; gap:6px; align-items:center; } .daynav input { flex:1; }
   .tag.hd { background:#6a4fb3; color:#fff; border-color:#6a4fb3; }
 </style>
 </head>
@@ -277,6 +292,64 @@
   </div>
 </section>
 
+<!-- FOOD -->
+<section class="view" id="v-food">
+  <div class="card">
+    <div class="daynav"><button type="button" class="ghost" id="f-prev">‹</button><input type="date" id="f-date"><button type="button" class="ghost" id="f-next">›</button></div>
+    <div id="f-summary" style="margin-top:12px"></div>
+  </div>
+  <div class="card"><div id="f-meals"></div></div>
+  <div class="card">
+    <details><summary>Food settings</summary>
+      <label>Daily calorie goal (kcal)</label><input type="number" inputmode="numeric" id="f-goal" placeholder="e.g. 2200">
+      <label>Daily protein goal (g)</label><input type="number" inputmode="numeric" id="f-pgoal" placeholder="e.g. 140">
+      <label>USDA FoodData Central API key (optional)</label><input type="text" id="f-usda" placeholder="Leave blank to use the shared demo key" autocapitalize="off" autocomplete="off">
+      <div class="hint">The demo key allows about 30 searches an hour. A free personal key (fdc.nal.usda.gov › API key signup) removes that limit. It is stored only on this phone.</div>
+      <button type="button" class="ghost" id="f-save-settings" style="margin-top:10px">Save settings</button>
+    </details>
+  </div>
+</section>
+
+<div class="full" id="food-search">
+  <div class="searchbar">
+    <button type="button" class="ghost" id="fs-close">✕</button>
+    <input type="search" id="fs-q" placeholder="Search foods or type a barcode" enterkeyhint="search" autocomplete="off">
+    <button type="button" class="ghost" id="fs-go">Go</button>
+  </div>
+  <div style="padding:0 12px"><b id="fs-title"></b>
+    <div class="row"><button type="button" class="ghost" id="fs-scan" style="flex:1">▥ Scan barcode</button><button type="button" class="ghost" id="fs-custom" style="flex:1">+ Custom food</button></div>
+  </div>
+  <div id="scanbox"><video id="scanvideo" playsinline muted></video><button type="button" class="ghost" id="scan-cancel" style="width:100%;margin-top:6px">Stop scanning</button></div>
+  <div id="fs-results" style="padding:0 12px"></div>
+</div>
+
+<div class="sheet-bg" id="portion-bg" style="z-index:30"></div>
+<div class="sheet" id="portion" style="z-index:31">
+  <h3 id="pf-name"></h3><div class="hint" id="pf-sub"></div>
+  <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;margin-top:12px">
+    <input type="number" inputmode="decimal" id="pf-amt"><select id="pf-unit"></select>
+  </div>
+  <label>Meal</label><select id="pf-meal"></select>
+  <div id="pf-out" style="margin-top:12px;font-size:16px"></div>
+  <div class="row"><button type="button" class="ghost" id="pf-cancel" style="flex:1">Cancel</button><button type="button" class="primary" id="pf-add" style="flex:2;margin-top:0">Add</button></div>
+</div>
+
+<div class="sheet-bg" id="custom-bg" style="z-index:30"></div>
+<div class="sheet" id="custom" style="z-index:31;max-height:90vh;overflow:auto">
+  <h3>Custom food</h3>
+  <input type="text" id="cf-name" placeholder="Name" style="margin-top:8px">
+  <input type="text" id="cf-brand" placeholder="Brand (optional)" style="margin-top:8px">
+  <input type="hidden" id="cf-code">
+  <label>Values below are per</label>
+  <select id="cf-per"><option value="100">100 g</option><option value="serv">serving</option></select>
+  <label>Serving size in grams (optional)</label><input type="number" inputmode="decimal" id="cf-serv">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+    <input type="number" inputmode="decimal" id="cf-kcal" placeholder="kcal"><input type="number" inputmode="decimal" id="cf-p" placeholder="Protein g">
+    <input type="number" inputmode="decimal" id="cf-c" placeholder="Carbs g"><input type="number" inputmode="decimal" id="cf-f" placeholder="Fat g">
+  </div>
+  <div class="row"><button type="button" class="ghost" id="cf-cancel" style="flex:1">Cancel</button><button type="button" class="primary" id="cf-save" style="flex:2;margin-top:0">Save and add</button></div>
+</div>
+
 <!-- HISTORY -->
 <section class="view" id="v-history">
   <div class="card">
@@ -310,6 +383,7 @@
   <button class="on" data-v="daily"><b>☀︎</b>Daily</button>
   <button data-v="episode"><b>⚡︎</b>Episode</button>
   <button data-v="workout"><b>◆</b>Workout</button>
+  <button data-v="food"><b>◉</b>Food</button>
   <button data-v="history"><b>☰</b>History</button>
 </nav>
 <div class="toast" id="toast"></div>
@@ -617,11 +691,12 @@ function render(){
     ['Nights woken after 2am', daily.filter(e=>e.night==='After 2am'||e.night==='Both').length + ' / ' + daily.length],
     ['Episodes', recent.filter(e=>e.type==='episode').length],
     ['Workouts', recent.filter(e=>e.type==='workout').length],
+    ['Avg kcal (days logged)', (() => { const t={}; recent.filter(e=>e.type==='food').forEach(e=>t[e.date]=(t[e.date]||0)+(e.kcal||0)); const v=Object.values(t); return v.length? Math.round(v.reduce((a,b)=>a+b,0)/v.length) : '–'; })()],
     ['Avg steps', (v => v==='–' ? v : Math.round(v))(avg(recent.filter(e=>e.type==='healthday').map(e=>e.steps??null)))],
   ];
   $('#stats').innerHTML = stats.map(([k,v])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   // list
-  const list = [...entries].reverse().slice(0,200);
+  const list = [...entries].reverse().filter(e=>e.type!=='food').slice(0,200);
   $('#list').innerHTML = list.length ? list.map(e => {
     let body;
     if (e.type==='daily') body = [
@@ -682,7 +757,7 @@ async function shareOrDownload(name, text, mime){
 }
 $('#exp-csv').onclick = () => {
   const cols = ['type','date','when',...DAILY_SEGS,'skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
-    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','notes','savedAt'];
+    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','savedAt'];
   const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
     if (c==='exercises') v = (v||[]).map(x=>`${x.name} ${x.sets}x${x.reps}@${x.kg}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
@@ -699,12 +774,13 @@ $('#imp-json').onchange = async ev => {
 };
 
 // nav
-function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)); $$('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); if(v==='history') render(); }
+function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)); $$('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); if(v==='history') render(); if(v==='food' && typeof renderFood==='function') renderFood(); }
 $$('nav button').forEach(b=>b.onclick=()=>{ if(editingId){ editingId=null; resetDaily(); resetEpisode(); resetWorkout(); } show(b.dataset.v); });
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); render();
 </script>
+<script src="food.js"></script>
 </body>
 </html>
