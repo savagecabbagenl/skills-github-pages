@@ -3,6 +3,7 @@
 A personal health logger that runs as one static page (installable to the iPhone home screen).
 
 - Daily check-in: function rating (0–10), tap-on-body maps for psoriasis (mild/moderate/severe) and pain (1–10) by location, plus back and inflammatory details.
+- Workout plan (plan.js): 5 sessions a week (treadmill incline or elliptical every session, McGill Big 3 in descending pyramids, neutral-spine core strength twice a week), 3 phases, flare mode.
 - Workouts: gym sets × reps × kg, other activities, effort, back response; Apple Health import (steps, active energy, exercise minutes, resting HR, HRV, workouts) via an iOS Shortcut that copies "key: value" lines to the clipboard.
 - Food: calorie and macro log by meal, search via USDA FoodData Central (generic foods) and Open Food Facts (packaged foods), barcode scanning with the camera (bundled ZXing, Apache-2.0, in vendor/), custom foods, goals. Only search words or barcodes are sent to those services.
 - Spasm episodes, history, 60-day trends and most frequent spots.

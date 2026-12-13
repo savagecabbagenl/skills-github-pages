@@ -100,6 +100,12 @@
   #scanbox { display:none; margin:0 12px; position:relative; }
   #scanbox video { width:100%; border-radius:12px; background:#000; max-height:45vh; object-fit:cover; }
   .daynav { display:flex; gap:6px; align-items:center; } .daynav input { flex:1; }
+  .dot { width:40px; height:40px; border-radius:50%; border:2px solid var(--line); background:var(--bg); color:var(--ink); font-weight:700; font-size:15px; padding:0; }
+  .dot.done { background:hsl(120,55%,40%); border-color:hsl(120,55%,40%); color:#fff; }
+  .dot.sel { border-color:var(--accent2); }
+  .pex { padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .warnbox { background:hsl(40,90%,92%); color:#5a3d00; border-radius:10px; padding:10px; margin-top:10px; font-size:14px; }
+  @media (prefers-color-scheme: dark) { .warnbox { background:#4a3a10; color:#ffe7a8; } }
   .tag.hd { background:#6a4fb3; color:#fff; border-color:#6a4fb3; }
 </style>
 </head>
@@ -228,12 +234,44 @@
 <!-- WORKOUT -->
 <section class="view" id="v-workout">
   <div class="card">
+    <h2>My plan: 5 days a week</h2>
+    <div class="row" style="align-items:center">
+      <select id="plan-phase" style="flex:1">
+        <option value="1">Phase 1: weeks 1–2 (build the habit)</option>
+        <option value="2">Phase 2: weeks 3–6 (more time, more incline)</option>
+        <option value="3">Phase 3: week 7 on (intervals, heavier carries)</option>
+      </select>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="plan-flare" style="width:22px;height:22px"> Flare mode (tension phase or after a spasm)</label>
+    <div id="plan-warn"></div>
+    <div class="row" id="plan-week" style="align-items:center"></div>
+    <h3 id="plan-title" style="font-size:16px;margin:14px 0 0"></h3>
+    <div id="plan-body"></div>
+    <div class="row">
+      <button type="button" class="primary" id="plan-start" style="flex:2;margin-top:6px">Start this session</button>
+      <button type="button" class="ghost" id="plan-next" style="flex:1;margin-top:6px">Show next</button>
+    </div>
+    <details style="margin-top:12px"><summary>How the plan works and the ground rules</summary>
+      <div class="hint" style="font-size:14px;color:var(--ink)">
+        <p><b>Week:</b> A, B, C, D and E in order, on any 5 days. Cardio every session and the McGill Big 3 every session. Core strength on A and C (not back to back). Tap a letter to see any session.</p>
+        <p><b>Timing:</b> train later in the day, not in the first 1–2 hours after getting up, when the discs are most hydrated and flexion-sensitive (your mornings are the risky time).</p>
+        <p><b>Spine:</b> neutral throughout. Brace lightly (about 10%), don't suck in. Pick weights up from a bench or rack, not the floor. Walk tall on the treadmill and don't hang on the rails.</p>
+        <p><b>Pain rule:</b> muscle effort is fine. Back pain going up more than 2/10 during, or being worse the next morning, means drop back a step. Fill in "Back next morning" so the History shows what your back tolerates.</p>
+        <p><b>Moving up a phase:</b> after 2 weeks in a row with no "Worse" or "Flare" next mornings. Raise one thing at a time (minutes, then incline, then load). If the left hip or right knee aches on incline, lower the incline before cutting the time.</p>
+        <p><b>Avoid:</b> sit-ups and crunches, toe touches, back extensions and supermans, the rowing machine, leg press, deep squats and lunges, and single-leg work with a forward lean. Your pants-and-shoes trigger is exactly that pattern.</p>
+        <p><b>Flare mode:</b> turn it on when the tension phase starts or after a spasm. Use short walks spread through the day plus a gentle Big 3, with no strength work. Turn it off after 2 tension-free days, then resume one phase step lower for a week.</p>
+      </div>
+    </details>
+  </div>
+
+  <div class="card" id="workout-form">
     <h2>Workout / activity</h2>
+    <input type="hidden" id="w-plan">
     <label>When</label>
     <input type="datetime-local" id="w-when">
 
     <label>Activity</label>
-    <div class="seg" data-f="activity" data-opts="Gym (strength),Core / McGill,Physio exercises,Walk,Hike,Swim,Bike,Run,Row,Yoga / Pilates,Sport,Other"></div>
+    <div class="seg" data-f="activity" data-opts="Treadmill (incline),Elliptical,Core / McGill,Gym (strength),Physio exercises,Walk,Hike,Swim,Bike,Run,Row,Yoga / Pilates,Sport,Other"></div>
     <input type="text" id="w-activity-other" placeholder="Describe activity" style="margin-top:8px">
 
     <label>Duration (minutes)</label>
@@ -606,14 +644,15 @@ function refreshExNames(){ const names = new Set(); entries.forEach(e => (e.exer
   $('#ex-names').innerHTML = [...names].sort().map(n=>`<option value="${esc(n)}">`).join(''); }
 function resetWorkout(){ const r=$('#v-workout'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
   $('#w-when').value=nowLocal(); ['#w-activity-other','#w-min','#w-km','#w-kcal','#w-notes'].forEach(q=>$(q).value='');
-  $('#ex-list').innerHTML=''; syncGym(); refreshExNames(); $('#save-workout').textContent='Save workout'; }
+  $('#w-plan').value=''; $('#ex-list').innerHTML=''; syncGym(); refreshExNames(); $('#save-workout').textContent='Save workout'; }
 $('#save-workout').onclick = () => {
   const r=$('#v-workout'); const when=$('#w-when').value||nowLocal(); const prev = entries.find(x=>x.id===editingId);
   const e = { id: editingId || crypto.randomUUID(), type:'workout', date: when.slice(0,10), when, savedAt:new Date().toISOString(), source: prev?.source || 'manual',
     activityOther:$('#w-activity-other').value, minutes:$('#w-min').value, km:$('#w-km').value, kcal:$('#w-kcal').value, notes:$('#w-notes').value, exercises: readEx() };
   WO_SEGS.forEach(f => e[f]=getSeg(r,f));
+  e.planSession = $('#w-plan').value || prev?.planSession || '';
   if (!e.activity && !e.activityOther) return toast('Pick an activity');
-  upsert(e); resetWorkout(); toast('Workout saved');
+  upsert(e); resetWorkout(); toast('Workout saved'); if (typeof renderPlan==='function') renderPlan();
 };
 
 // ---------- Apple Health import (via Shortcut + clipboard) ----------
@@ -679,7 +718,7 @@ function edit(id){
     sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); $('#save-daily').textContent='Update entry'; }
   else if (e.type==='workout'){ const r=$('#v-workout'); show('workout'); $('#w-when').value=e.when; $('#w-activity-other').value=e.activityOther||'';
     $('#w-min').value=e.minutes??''; $('#w-km').value=e.km??''; $('#w-kcal').value=e.kcal??''; $('#w-notes').value=e.notes||'';
-    WO_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(exRow); syncGym(); $('#save-workout').textContent='Update workout'; }
+    WO_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#w-plan').value=e.planSession||''; $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(exRow); syncGym(); $('#save-workout').textContent='Update workout'; }
   else if (e.type==='healthday'){ return toast('Health imports can be re-imported or deleted, not edited'); }
   else { const r=$('#v-episode'); show('episode'); $('#e-when').value=e.when; $('#e-trigger-other').value=e.triggerOther||''; $('#e-days').value=e.recoveryDays||'';
     $('#e-notes').value=e.notes||''; EP_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-episode').textContent='Update episode'; }
@@ -723,7 +762,7 @@ function render(){
     else if (e.type==='workout') body = [ e.activity && e.activity!=='Other' ? e.activity : e.activityOther, e.minutes!=='' && e.minutes!=null && `${e.minutes} min`,
       e.km && `${e.km} km`, e.kcal && `${e.kcal} kcal`, e.rpe && `RPE ${e.rpe}`, e.backDuring && `back ${e.backDuring.toLowerCase()}`, e.backNext && `next AM ${e.backNext.toLowerCase()}`,
       e.exercises?.length && e.exercises.map(x=>`${x.name} ${[x.sets,x.reps].filter(Boolean).join('×')}${x.kg?` @${x.kg}kg`:''}`).join(', '),
-      e.source==='health' && 'from Health' ].filter(Boolean).join(' · ');
+      e.source==='health' && 'from Health', e.planSession && `plan ${e.planSession}` ].filter(Boolean).join(' · ');
     else if (e.type==='healthday') body = healthChips(e).join(' · ');
     else body = [ e.side, e.trigger==='Other'? e.triggerOther : e.trigger, e.severity!=='' && `${e.severity}/10`, e.sinceUp && `${e.sinceUp} after rising`,
       e.preTension && e.preTension!=='No' && `tension ${e.preTension.toLowerCase()}` ].filter(Boolean).join(' · ');
@@ -789,7 +828,7 @@ $('#imp-json').onchange = async ev => {
 };
 
 // nav
-function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)); $$('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); if(v==='history') render(); if(v==='food' && typeof renderFood==='function') renderFood(); }
+function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)); $$('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); if(v==='history') render(); if(v==='food' && typeof renderFood==='function') renderFood(); if(v==='workout' && typeof renderPlan==='function') renderPlan(); }
 $$('nav button').forEach(b=>b.onclick=()=>{ if(editingId){ editingId=null; resetDaily(); resetEpisode(); resetWorkout(); } show(b.dataset.v); });
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
@@ -797,5 +836,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); render();
 </script>
 <script src="food.js"></script>
+<script src="plan.js"></script>
 </body>
 </html>
