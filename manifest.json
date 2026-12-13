@@ -1,7 +1,8 @@
 {
-  "name": "Back Log",
-  "short_name": "Back Log",
+  "name": "Health Log",
+  "short_name": "Health Log",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f4f5f7",
   "theme_color": "#1f3a5f",

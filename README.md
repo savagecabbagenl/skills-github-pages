@@ -1,5 +1,8 @@
-# Back Log
+# Health Log
 
-A small symptom logger for back stiffness, night pain and spasm episodes. It is one static page.
+A personal health logger that runs as one static page (installable to the iPhone home screen).
 
-All entries are stored in the browser's localStorage on the device. Nothing is sent anywhere, and this repository holds no personal data. Use Export CSV or Backup (JSON) to keep copies.
+- Daily check-in: function rating (0–10), tap-on-body maps for psoriasis (mild/moderate/severe) and pain (1–10) by location, plus back and inflammatory details.
+- Spasm episodes, history, 60-day trends and most frequent spots.
+
+All entries are stored in the browser's localStorage on the device (key `backlog.v1`, kept from the original Back Log so older entries carry over). Nothing is sent anywhere, and this repository holds no personal data. Use Export CSV or Backup (JSON) to keep copies.

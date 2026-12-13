@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Back Log">
+<meta name="apple-mobile-web-app-title" content="Health Log">
 <meta name="theme-color" content="#1f3a5f">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
-<title>Back Log</title>
+<title>Health Log</title>
 <style>
   :root { --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --muted:#667; --accent:#1f3a5f; --accent2:#2f6fb0; --line:#dde1e6; --warn:#b3261e; }
   @media (prefers-color-scheme: dark) {
@@ -55,11 +55,34 @@
   .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 16px;
            border-radius:999px; opacity:0; transition:opacity .2s; pointer-events:none; }
   .toast.show { opacity:1; }
+  details > summary { font-weight:600; font-size:15px; padding:6px 0; cursor:pointer; color:var(--accent2); }
+  .maptabs { display:flex; gap:6px; margin:6px 0 8px; }
+  .maptabs button { flex:1; padding:9px 0; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font-size:15px; }
+  .maptabs button.on { background:var(--accent2); color:#fff; border-color:var(--accent2); }
+  .maps { display:flex; gap:4px; }
+  .maps figure { flex:1; margin:0; text-align:center; }
+  .maps figcaption { font-size:12px; color:var(--muted); }
+  .maps svg { width:100%; height:auto; touch-action:manipulation; }
+  .maps .rg { fill:var(--bg); stroke:var(--muted); stroke-width:1; cursor:pointer; }
+  .maps .rg:active { opacity:.7; }
+  .maps text { font-size:9px; fill:var(--muted); pointer-events:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { font-size:13px; padding:4px 10px; border-radius:999px; border:1px solid var(--line); background:var(--bg); }
+  .chip i { font-style:normal; font-weight:700; }
+  .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:20; }
+  .sheet-bg.on { display:block; }
+  .sheet { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-radius:16px 16px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom));
+           z-index:21; transform:translateY(110%); transition:transform .2s; }
+  .sheet.on { transform:none; }
+  .sheet h3 { margin:0 0 4px; font-size:17px; }
+  .legend { display:flex; gap:10px; font-size:12px; color:var(--muted); margin-top:6px; flex-wrap:wrap; align-items:center; }
+  .legend span { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:3px; }
+  .spark { width:100%; height:70px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Back Log</h1>
+  <h1>Health Log</h1>
   <div class="sub">Data stays on this phone only. Export regularly to keep a backup.</div>
 </header>
 
@@ -70,6 +93,24 @@
     <label>Date</label>
     <input type="date" id="d-date">
 
+    <label>How functional am I today? (0 = couldn't function, 10 = fully normal)</label>
+    <div class="seg scale" data-f="function" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Where is it today? Tap the body to rate each spot.</label>
+    <div class="maptabs" id="maptabs">
+      <button type="button" class="on" data-m="skin">Psoriasis</button>
+      <button type="button" data-m="pain">Pain</button>
+    </div>
+    <div class="maps" id="maps"></div>
+    <div class="legend" id="legend"></div>
+    <div class="chips" id="site-chips"></div>
+    <div class="row">
+      <button type="button" class="ghost" id="copy-last">Same spots as last entry</button>
+      <button type="button" class="ghost" id="clear-map">Clear this map</button>
+    </div>
+
+    <details open style="margin-top:14px">
+    <summary>Back and inflammatory details</summary>
     <label>Morning stiffness (minutes)</label>
     <div class="seg" data-f="amStiff" data-opts="0,5,15,30,45,60,90,120+"></div>
 
@@ -109,6 +150,8 @@
     <label>Fingertip-to-floor (cm, optional)</label>
     <input type="number" inputmode="decimal" id="d-ftf" placeholder="distance from fingertips to floor">
     <div class="hint">Same time of day, same shoes, knees straight. Lower = more flexion.</div>
+
+    </details>
 
     <label>Notes</label>
     <textarea id="d-notes"></textarea>
@@ -163,6 +206,14 @@
     <div class="stats" id="stats"></div>
   </div>
   <div class="card">
+    <h2>Trends (last 60 days)</h2>
+    <div id="trends"></div>
+  </div>
+  <div class="card">
+    <h2>Most frequent spots (last 30 days)</h2>
+    <div id="topsites"></div>
+  </div>
+  <div class="card">
     <h2>Entries</h2>
     <div id="list"></div>
   </div>
@@ -183,6 +234,13 @@
   <button data-v="history"><b>☰</b>History</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div class="sheet-bg" id="sheet-bg"></div>
+<div class="sheet" id="sheet">
+  <h3 id="sheet-title"></h3>
+  <div class="hint" id="sheet-hint"></div>
+  <div class="seg scale" id="sheet-opts" style="margin-top:12px"></div>
+  <div class="row"><button type="button" class="ghost" id="sheet-clear" style="flex:1">Clear</button><button type="button" class="ghost" id="sheet-done" style="flex:1">Done</button></div>
+</div>
 
 <script>
 const KEY = 'backlog.v1';
@@ -200,7 +258,7 @@ const nowLocal = () => { const d=new Date(); return `${today()}T${pad(d.getHours
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1600); }
 
 // Build segmented controls
-$$('.seg').forEach(seg => {
+$$('.seg[data-opts]').forEach(seg => {
   const multi = seg.classList.contains('multi');
   seg.dataset.opts.split(',').forEach(o => {
     const b = document.createElement('button'); b.type='button'; b.textContent=o; b.dataset.val=o;
@@ -226,12 +284,123 @@ function resetDaily(){ const r=$('#v-daily'); $$('.seg button',r).forEach(b=>b.c
   $('#d-date').value=today(); ['#d-apap','#d-apron','#d-ftf','#d-notes'].forEach(s=>$(s).value='');
   const last = [...entries].reverse().find(e=>e.type==='daily');
   if (last && last.celecoxib!=='') setSeg(r,'celecoxib',last.celecoxib); // carry over usual dose
+  sites = { skinSites:{}, painSites:{} }; drawMaps();
   $('#save-daily').textContent='Save daily entry'; }
 function resetEpisode(){ const r=$('#v-episode'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
   $('#e-when').value=nowLocal(); ['#e-trigger-other','#e-days','#e-notes'].forEach(s=>$(s).value='');
   $('#save-episode').textContent='Save episode'; }
 
-const DAILY_SEGS = ['amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
+// ---------- Body map ----------
+// Regions: [id, label, view, shape, ...geom]. Front view: patient's right is on the viewer's left. Back view: patient's left is on the viewer's left.
+const REGIONS = [];
+function R(id,label,view,shape,...g){ REGIONS.push({id,label,view,shape,g}); }
+// pair(): makes a Right/Left pair. x is the centre of the shape on the viewer's left side.
+function pair(base,label,view,shape,x,...rest){
+  const mirror = shape==='rect' ? 200 - x - rest[1] : 200 - x;   // for rect, rest = [y,w,h]
+  const leftOnViewerLeft = view==='back';
+  const sides = leftOnViewerLeft ? [['L','Left',x],['R','Right',mirror]] : [['R','Right',x],['L','Left',mirror]];
+  sides.forEach(([s,S,xx]) => R(`${s}_${base}`, `${S} ${label}`, view, shape, xx, ...rest));
+}
+// FRONT
+R('face','Face','front','ellipse',100,30,20,24);
+R('neck_f','Front of neck','front','rect',89,54,22,14);
+pair('shoulder','shoulder','front','ellipse',64,80,15,11);
+R('chest','Chest','front','rect',75,70,50,48);
+R('abdomen','Abdomen','front','rect',75,118,50,40);
+R('groin','Groin / genitals','front','rect',84,158,32,24);
+pair('hip','hip (front)','front','ellipse',72,168,9,13);
+pair('uparm_f','upper arm (front)','front','rect',46,90,16,50);
+pair('elbow_f','inner elbow','front','ellipse',53,148,9,9);
+pair('forearm_f','forearm (front)','front','rect',42,157,15,42);
+pair('wrist','wrist','front','rect',40,199,15,9);
+pair('palm','palm / fingers','front','ellipse',47,222,10,14);
+pair('thigh_f','thigh (front)','front','rect',76,184,22,72);
+pair('knee','knee','front','ellipse',87,266,11,11);
+pair('shin','shin','front','rect',78,278,18,68);
+pair('ankle','ankle','front','rect',78,346,18,10);
+pair('foot','foot / toes','front','ellipse',86,368,12,9);
+// BACK
+R('scalp','Scalp','back','ellipse',100,30,20,24);
+R('neck_b','Neck (cervical)','back','rect',89,54,22,14);
+pair('shoulder_b','shoulder (back)','back','ellipse',64,80,15,11);
+R('upper_back','Upper / mid back (thoracic)','back','rect',75,70,50,44);
+pair('low_back','low back (paraspinal)','back','rect',75,114,17,34);
+R('lumbar_mid','Lumbar midline','back','rect',92,114,16,34);
+pair('si','SI joint','back','ellipse',89,154,7,6);
+pair('buttock','buttock','back','ellipse',85,174,14,13);
+R('cleft','Gluteal cleft','back','rect',96,160,8,26);
+pair('uparm_b','upper arm (back)','back','rect',46,90,16,50);
+pair('elbow_b','elbow (outer/back)','back','ellipse',53,148,9,9);
+pair('forearm_b','forearm (back)','back','rect',42,157,15,42);
+pair('hand_b','back of hand / knuckles','back','ellipse',47,220,10,12);
+pair('nails','fingernails','back','rect',40,233,14,7);
+pair('thigh_b','hamstring','back','rect',76,190,22,66);
+pair('popliteal','back of knee','back','ellipse',87,266,11,11);
+pair('calf','calf','back','rect',78,278,18,62);
+pair('heel','heel / Achilles','back','rect',78,340,18,18);
+pair('sole','sole','back','ellipse',86,368,12,9);
+const REGION_BY_ID = Object.fromEntries(REGIONS.map(r=>[r.id,r]));
+
+const MAPS = {
+  skin: { field:'skinSites', title:'Psoriasis', levels:[1,2,3], names:{1:'Mild',2:'Moderate',3:'Severe'},
+          hint:'1 mild (faint, thin) · 2 moderate (clearly raised, scaly) · 3 severe (thick, red, cracking or very itchy)',
+          color: v => ['','#f4c7a1','#e8875a','#b8452a'][v] },
+  pain: { field:'painSites', title:'Pain', levels:[1,2,3,4,5,6,7,8,9,10], names:{},
+          hint:'Pain at this spot today, 1 to 10 (worst it got).',
+          color: v => `hsl(${50 - v*5},85%,${70 - v*3.5}%)` },
+};
+let mapMode = 'skin';
+let sites = { skinSites:{}, painSites:{} };
+
+function drawMaps(){
+  const M = MAPS[mapMode], cur = sites[M.field];
+  const fig = view => {
+    const shapes = REGIONS.filter(r=>r.view===view).map(r => {
+      const v = cur[r.id], fill = v ? `style="fill:${M.color(v)}"` : '';
+      const [a,b,c,d] = r.g;
+      return r.shape==='rect'
+        ? `<rect class="rg" data-id="${r.id}" x="${a}" y="${b}" width="${c}" height="${d}" rx="4" ${fill}><title>${r.label}</title></rect>`
+        : `<ellipse class="rg" data-id="${r.id}" cx="${a}" cy="${b}" rx="${c}" ry="${d}" ${fill}><title>${r.label}</title></ellipse>`;
+    }).join('');
+    const lr = view==='front' ? ['R','L'] : ['L','R'];
+    return `<figure><svg viewBox="30 0 140 385" xmlns="http://www.w3.org/2000/svg">${shapes}
+      <text x="34" y="380">${lr[0]}</text><text x="160" y="380">${lr[1]}</text></svg>
+      <figcaption>${view==='front'?'Front':'Back'}</figcaption></figure>`;
+  };
+  $('#maps').innerHTML = fig('front') + fig('back');
+  $$('#maps .rg').forEach(el => el.onclick = () => openSheet(el.dataset.id));
+  $$('#maptabs button').forEach(b=>b.classList.toggle('on', b.dataset.m===mapMode));
+  $('#legend').innerHTML = mapMode==='skin'
+    ? M.levels.map(l=>`<div><span style="background:${M.color(l)}"></span>${M.names[l]}</div>`).join('')
+    : [2,5,8,10].map(l=>`<div><span style="background:${M.color(l)}"></span>${l}</div>`).join('');
+  const chips = Object.entries(cur).sort((a,b)=>b[1]-a[1]);
+  $('#site-chips').innerHTML = chips.length
+    ? chips.map(([id,v])=>`<span class="chip">${esc(REGION_BY_ID[id]?.label||id)} <i>${mapMode==='skin'?M.names[v]:v}</i></span>`).join('')
+    : `<span class="hint">No ${M.title.toLowerCase()} spots marked.</span>`;
+}
+let sheetId = null;
+function openSheet(id){
+  sheetId = id; const M = MAPS[mapMode], cur = sites[M.field];
+  $('#sheet-title').textContent = `${REGION_BY_ID[id].label}: ${M.title.toLowerCase()}`;
+  $('#sheet-hint').textContent = M.hint;
+  $('#sheet-opts').innerHTML = M.levels.map(l=>`<button type="button" data-v="${l}" class="${cur[id]===l?'on':''}">${mapMode==='skin'?M.names[l]:l}</button>`).join('');
+  $$('#sheet-opts button').forEach(b => b.onclick = () => { cur[id] = +b.dataset.v; closeSheet(); });
+  $('#sheet').classList.add('on'); $('#sheet-bg').classList.add('on');
+}
+function closeSheet(){ $('#sheet').classList.remove('on'); $('#sheet-bg').classList.remove('on'); sheetId=null; drawMaps(); }
+$('#sheet-bg').onclick = closeSheet; $('#sheet-done').onclick = closeSheet;
+$('#sheet-clear').onclick = () => { delete sites[MAPS[mapMode].field][sheetId]; closeSheet(); };
+$$('#maptabs button').forEach(b => b.onclick = () => { mapMode = b.dataset.m; drawMaps(); });
+$('#copy-last').onclick = () => {
+  const f = MAPS[mapMode].field;
+  const last = [...entries].reverse().find(e=>e.type==='daily' && e.id!==editingId && e[f] && Object.keys(e[f]).length);
+  if (!last) return toast('No earlier entry with spots');
+  sites[f] = {...last[f]}; drawMaps(); toast(`Copied from ${last.date}`);
+};
+$('#clear-map').onclick = () => { sites[MAPS[mapMode].field] = {}; drawMaps(); };
+const sitesText = (obj, skin) => Object.entries(obj||{}).map(([id,v])=>`${REGION_BY_ID[id]?.label||id} ${skin?MAPS.skin.names[v]?.toLowerCase():v}`).join('; ');
+
+const DAILY_SEGS = ['function','amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
 const EP_SEGS = ['side','trigger','sinceUp','preTension','severity','location','radiates'];
 
 $('#save-daily').onclick = () => {
@@ -239,6 +408,7 @@ $('#save-daily').onclick = () => {
   const e = { id: editingId || crypto.randomUUID(), type:'daily', date: $('#d-date').value || today(), savedAt: new Date().toISOString(),
     apap: $('#d-apap').value, apronHours: $('#d-apron').value, fingertipFloorCm: $('#d-ftf').value, notes: $('#d-notes').value };
   DAILY_SEGS.forEach(f => e[f]=getSeg(r,f));
+  e.skinSites = {...sites.skinSites}; e.painSites = {...sites.painSites};
   upsert(e); resetDaily(); toast('Daily entry saved');
 };
 $('#save-episode').onclick = () => {
@@ -255,7 +425,8 @@ function upsert(e){ const i=entries.findIndex(x=>x.id===e.id); if(i>=0) entries[
 function edit(id){
   const e = entries.find(x=>x.id===id); if(!e) return; editingId=id;
   if (e.type==='daily'){ const r=$('#v-daily'); show('daily'); $('#d-date').value=e.date; $('#d-apap').value=e.apap||''; $('#d-apron').value=e.apronHours||'';
-    $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-daily').textContent='Update entry'; }
+    $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f]));
+    sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); $('#save-daily').textContent='Update entry'; }
   else { const r=$('#v-episode'); show('episode'); $('#e-when').value=e.when; $('#e-trigger-other').value=e.triggerOther||''; $('#e-days').value=e.recoveryDays||'';
     $('#e-notes').value=e.notes||''; EP_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-episode').textContent='Update episode'; }
   window.scrollTo(0,0);
@@ -271,6 +442,8 @@ function render(){
   const num = v => v===''||v==null ? null : parseFloat(String(v).replace('+',''));
   const avg = a => { const v=a.filter(x=>x!=null&&!isNaN(x)); return v.length? (v.reduce((s,x)=>s+x,0)/v.length).toFixed(1) : '–'; };
   const stats = [
+    ['Avg function (0–10)', avg(daily.map(e=>num(e.function)))],
+    ['Avg psoriasis spots', avg(daily.map(e=>Object.keys(e.skinSites||{}).length))],
     ['Avg AM stiffness (min)', avg(daily.map(e=>num(e.amStiff)))],
     ['Avg worst pain', avg(daily.map(e=>num(e.painMax)))],
     ['Nights woken after 2am', daily.filter(e=>e.night==='After 2am'||e.night==='Both').length + ' / ' + daily.length],
@@ -282,6 +455,9 @@ function render(){
   $('#list').innerHTML = list.length ? list.map(e => {
     let body;
     if (e.type==='daily') body = [
+      e.function!=null && e.function!=='' && `function ${e.function}/10`,
+      Object.keys(e.skinSites||{}).length && `skin: ${sitesText(e.skinSites,true)}`,
+      Object.keys(e.painSites||{}).length && `pain: ${sitesText(e.painSites)}`,
       e.amStiff!=='' && `AM stiffness ${e.amStiff} min`, e.easedBy && `eased by ${e.easedBy.toLowerCase()}`,
       e.night && e.night!=='No' && `woke ${e.night.toLowerCase()}`, e.painMax!=='' && `worst ${e.painMax}/10`,
       e.celecoxib!=='' && `celecoxib ${e.celecoxib}`, e.joints?.length && e.joints.join(', ') ].filter(Boolean).join(' · ');
@@ -292,6 +468,34 @@ function render(){
       ${e.notes?`<div class="hint">${esc(e.notes)}</div>`:''}
       <div class="row"><button class="ghost" onclick="edit('${e.id}')">Edit</button><button class="ghost danger" onclick="del('${e.id}')">Delete</button></div></div>`;
   }).join('') : '<div class="hint">No entries yet.</div>';
+  renderTrends();
+}
+function spark(points, max, color, label){
+  // points: [{x: dayIndex 0..59, y}] ; draws a line over 60 days
+  const W=300,H=60; if(!points.length) return `<div class="hint">${label}: no data yet</div>`;
+  const xs = p => (p.x/59)*W, ys = p => H - (p.y/max)*(H-6) - 3;
+  const d = points.map((p,i)=>`${i?'L':'M'}${xs(p).toFixed(1)},${ys(p).toFixed(1)}`).join('');
+  const dots = points.map(p=>`<circle cx="${xs(p).toFixed(1)}" cy="${ys(p).toFixed(1)}" r="2" fill="${color}"/>`).join('');
+  const lastV = points[points.length-1].y;
+  return `<div class="hint">${label} · latest <b>${lastV}</b></div><svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <line x1="0" y1="${H-3}" x2="${W}" y2="${H-3}" stroke="var(--line)"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2"/>${dots}</svg>`;
+}
+function renderTrends(){
+  const start = new Date(); start.setHours(0,0,0,0); start.setDate(start.getDate()-59);
+  const idx = date => Math.round((new Date(date+'T00:00') - start)/864e5);
+  const daily = entries.filter(e=>e.type==='daily' && idx(e.date)>=0 && idx(e.date)<60);
+  const series = fn => daily.map(e=>({x:idx(e.date), y:fn(e)})).filter(p=>p.y!=null && p.y!=='' && !isNaN(p.y)).map(p=>({x:p.x,y:+p.y}));
+  const skinScore = e => e.skinSites ? Object.values(e.skinSites).reduce((s,v)=>s+v,0) : null;
+  $('#trends').innerHTML =
+    spark(series(e=>e.function), 10, '#2f6fb0', 'Function (0–10)') +
+    spark(series(e=>e.painMax), 10, '#b3261e', 'Worst back pain (0–10)') +
+    spark(series(skinScore), Math.max(6, ...series(skinScore).map(p=>p.y)), '#e8875a', 'Psoriasis load (sum of spot severities)');
+  const since = new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  const recent = entries.filter(e=>e.type==='daily' && e.date>=since);
+  const tally = (f) => { const t={}; recent.forEach(e=>Object.entries(e[f]||{}).forEach(([id,v])=>{ t[id]=t[id]||{n:0,s:0}; t[id].n++; t[id].s+=v; })); 
+    return Object.entries(t).sort((a,b)=>b[1].n-a[1].n).slice(0,8); };
+  const fmt = (rows, skin) => rows.length ? rows.map(([id,t])=>`<span class="chip">${esc(REGION_BY_ID[id]?.label||id)} <i>${t.n}d</i>${skin?'':` avg ${(t.s/t.n).toFixed(1)}`}</span>`).join('') : '<span class="hint">None yet</span>';
+  $('#topsites').innerHTML = `<label>Psoriasis</label><div class="chips">${fmt(tally('skinSites'),true)}</div><label>Pain</label><div class="chips">${fmt(tally('painSites'))}</div>`;
 }
 
 // export
@@ -301,12 +505,12 @@ async function shareOrDownload(name, text, mime){
   const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 $('#exp-csv').onclick = () => {
-  const cols = ['type','date','when',...DAILY_SEGS,'apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays','notes','savedAt'];
-  const cell = v => { v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
-  const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c])).join(','))].join('\n');
-  shareOrDownload(`backlog-${today()}.csv`, csv, 'text/csv');
+  const cols = ['type','date','when',...DAILY_SEGS,'skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays','notes','savedAt'];
+  const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites'); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
+  const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
+  shareOrDownload(`healthlog-${today()}.csv`, csv, 'text/csv');
 };
-$('#exp-json').onclick = () => shareOrDownload(`backlog-backup-${today()}.json`, JSON.stringify(entries,null,1), 'application/json');
+$('#exp-json').onclick = () => shareOrDownload(`healthlog-backup-${today()}.json`, JSON.stringify(entries,null,1), 'application/json');
 $('#imp-json').onchange = async ev => {
   const f = ev.target.files[0]; if(!f) return;
   try { const data = JSON.parse(await f.text()); if(!Array.isArray(data)) throw 0;
@@ -321,6 +525,7 @@ function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)
 $$('nav button').forEach(b=>b.onclick=()=>{ editingId=null; show(b.dataset.v); });
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 resetDaily(); resetEpisode(); render();
 </script>
 </body>
