@@ -72,12 +72,18 @@
   .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:20; }
   .sheet-bg.on { display:block; }
   .sheet { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-radius:16px 16px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom));
-           z-index:21; transform:translateY(110%); transition:transform .2s; }
-  .sheet.on { transform:none; }
+           z-index:21; transform:translateY(110%); transition:transform .2s, visibility .2s; visibility:hidden; }
+  .sheet.on { transform:none; visibility:visible; }
   .sheet h3 { margin:0 0 4px; font-size:17px; }
   .legend { display:flex; gap:10px; font-size:12px; color:var(--muted); margin-top:6px; flex-wrap:wrap; align-items:center; }
   .legend span { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:3px; }
   .spark { width:100%; height:70px; }
+  .ex { display:grid; grid-template-columns: minmax(0,1fr) 44px 44px 54px 24px; gap:6px; align-items:center; margin-top:6px; }
+  .ex input { padding:8px 6px; font-size:16px; width:100%; min-width:0; }
+  .ex .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0; }
+  .exhead { font-size:11px; color:var(--muted); }
+  .tag.wo { background:#2e7d32; color:#fff; border-color:#2e7d32; }
+  .tag.hd { background:#6a4fb3; color:#fff; border-color:#6a4fb3; }
 </style>
 </head>
 <body>
@@ -199,6 +205,78 @@
   </div>
 </section>
 
+<!-- WORKOUT -->
+<section class="view" id="v-workout">
+  <div class="card">
+    <h2>Workout / activity</h2>
+    <label>When</label>
+    <input type="datetime-local" id="w-when">
+
+    <label>Activity</label>
+    <div class="seg" data-f="activity" data-opts="Gym (strength),Core / McGill,Physio exercises,Walk,Hike,Swim,Bike,Run,Row,Yoga / Pilates,Sport,Other"></div>
+    <input type="text" id="w-activity-other" placeholder="Describe activity" style="margin-top:8px">
+
+    <label>Duration (minutes)</label>
+    <input type="number" inputmode="numeric" id="w-min" placeholder="e.g. 45">
+
+    <label>Distance (km, optional)</label>
+    <input type="number" inputmode="decimal" id="w-km">
+
+    <label>Active calories (optional)</label>
+    <input type="number" inputmode="numeric" id="w-kcal">
+
+    <label>Effort (RPE 1–10)</label>
+    <div class="seg scale" data-f="rpe" data-opts="1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Back during / right after</label>
+    <div class="seg" data-f="backDuring" data-opts="Better,Same,Worse,Tweaked it"></div>
+
+    <label>Back next morning (fill in later)</label>
+    <div class="seg" data-f="backNext" data-opts="Better,Same,Worse,Flare"></div>
+
+    <div id="gym-block">
+      <label>Exercises (sets × reps × kg)</label>
+      <div class="ex exhead"><span>Exercise</span><span>Sets</span><span>Reps</span><span>kg</span><span></span></div>
+      <div id="ex-list"></div>
+      <datalist id="ex-names"></datalist>
+      <div class="row">
+        <button type="button" class="ghost" id="ex-add">+ Add exercise</button>
+        <button type="button" class="ghost" id="ex-repeat">Repeat last gym session</button>
+      </div>
+    </div>
+
+    <label>Notes</label>
+    <textarea id="w-notes"></textarea>
+
+    <button class="primary" id="save-workout">Save workout</button>
+  </div>
+
+  <div class="card">
+    <h2>Import from Apple Health</h2>
+    <div class="hint">Run your "Health to Log" Shortcut (it copies today's Garmin/Health numbers), then tap below. The data is only read from your clipboard. Nothing is uploaded.</div>
+    <button type="button" class="primary" id="health-paste">Paste from Health</button>
+    <details style="margin-top:10px"><summary>Paste didn't work? Paste the text here</summary>
+      <textarea id="health-text" placeholder="date: 2026-12-13&#10;steps: 8450&#10;active kcal: 520"></textarea>
+      <button type="button" class="ghost" id="health-import" style="margin-top:8px">Import text</button>
+    </details>
+    <div id="health-today" class="chips"></div>
+    <details style="margin-top:10px"><summary>How to set up the Shortcut (one time)</summary>
+      <ol class="hint" style="font-size:14px;padding-left:20px;color:var(--ink)">
+        <li><b>Garmin to Health:</b> Garmin Connect app › More › Settings › Connected Apps › Apple Health. Turn on everything.</li>
+        <li><b>Shortcuts app:</b> tap +, name it <i>Health to Log</i>.</li>
+        <li>Add <b>Find Health Samples</b>: Type <i>Steps</i>, Start Date <i>is today</i>. Then add <b>Calculate Statistics</b> › <i>Sum</i>.</li>
+        <li>Repeat step 3 for <i>Active Energy</i> and <i>Exercise Minutes</i>.</li>
+        <li>Add <b>Find Health Samples</b>: Type <i>Resting Heart Rate</i>, sort by Start Date, Latest First, Limit 1. Do the same for <i>Heart Rate Variability</i> if you want it.</li>
+        <li>Add a <b>Text</b> action and type these lines, inserting each result as a variable (tap the variable bar above the keyboard):<br>
+<code>date: [Current Date, format yyyy-MM-dd]<br>steps: [Sum 1]<br>active kcal: [Sum 2]<br>exercise min: [Sum 3]<br>resting hr: [Resting HR]<br>hrv: [HRV]</code></li>
+        <li>Add <b>Copy to Clipboard</b> as the last action.</li>
+        <li>Optional workouts: if <i>Workouts</i> shows up in the Find Health Samples type list on your iPhone, add lines like <code>workout: [Type] | [Duration] min | [Energy] kcal</code>. If it doesn't, log the workout here by hand (about 10 seconds).</li>
+        <li>Run it (or add it to the Home Screen), open Health Log, tap <b>Paste from Health</b>. Units like "kcal" or "bpm" are fine. Running it twice on the same day just updates that day.</li>
+      </ol>
+    </details>
+  </div>
+</section>
+
 <!-- HISTORY -->
 <section class="view" id="v-history">
   <div class="card">
@@ -231,6 +309,7 @@
 <nav>
   <button class="on" data-v="daily"><b>☀︎</b>Daily</button>
   <button data-v="episode"><b>⚡︎</b>Episode</button>
+  <button data-v="workout"><b>◆</b>Workout</button>
   <button data-v="history"><b>☰</b>History</button>
 </nav>
 <div class="toast" id="toast"></div>
@@ -419,6 +498,91 @@ $('#save-episode').onclick = () => {
   EP_SEGS.forEach(f => e[f]=getSeg(r,f));
   upsert(e); resetEpisode(); toast('Episode saved');
 };
+// ---------- Workouts ----------
+const WO_SEGS = ['activity','rpe','backDuring','backNext'];
+const exRow = (x={}) => {
+  const d = document.createElement('div'); d.className='ex';
+  d.innerHTML = `<input list="ex-names" placeholder="e.g. Goblet squat" value="${esc(x.name||'')}"><input inputmode="numeric" value="${esc(x.sets||'')}"><input inputmode="numeric" value="${esc(x.reps||'')}"><input inputmode="decimal" value="${esc(x.kg||'')}"><button type="button" class="x">×</button>`;
+  $('.x', d).onclick = () => d.remove(); $('#ex-list').appendChild(d);
+};
+const readEx = () => $$('#ex-list .ex').map(d => { const [n,se,r,k] = $$('input', d).map(i=>i.value.trim()); return {name:n, sets:se, reps:r, kg:k}; }).filter(x=>x.name);
+const gymLike = a => ['Gym (strength)','Core / McGill','Physio exercises'].includes(a);
+function syncGym(){ $('#gym-block').style.display = gymLike(getSeg($('#v-workout'),'activity')) || $$('#ex-list .ex').length ? '' : 'none'; }
+$$('#v-workout .seg[data-f="activity"] button').forEach(b => b.addEventListener('click', () => { if (gymLike(b.dataset.val) && !$$('#ex-list .ex').length) exRow(); syncGym(); }));
+$('#ex-add').onclick = () => exRow();
+$('#ex-repeat').onclick = () => {
+  const a = getSeg($('#v-workout'),'activity');
+  const last = [...entries].reverse().find(e => e.type==='workout' && e.id!==editingId && e.exercises?.length && (!a || e.activity===a));
+  if (!last) return toast('No earlier session with exercises');
+  $('#ex-list').innerHTML=''; last.exercises.forEach(exRow); if(!a) setSeg($('#v-workout'),'activity',last.activity); syncGym(); toast(`Copied ${last.date}`);
+};
+function refreshExNames(){ const names = new Set(); entries.forEach(e => (e.exercises||[]).forEach(x => names.add(x.name)));
+  $('#ex-names').innerHTML = [...names].sort().map(n=>`<option value="${esc(n)}">`).join(''); }
+function resetWorkout(){ const r=$('#v-workout'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
+  $('#w-when').value=nowLocal(); ['#w-activity-other','#w-min','#w-km','#w-kcal','#w-notes'].forEach(q=>$(q).value='');
+  $('#ex-list').innerHTML=''; syncGym(); refreshExNames(); $('#save-workout').textContent='Save workout'; }
+$('#save-workout').onclick = () => {
+  const r=$('#v-workout'); const when=$('#w-when').value||nowLocal(); const prev = entries.find(x=>x.id===editingId);
+  const e = { id: editingId || crypto.randomUUID(), type:'workout', date: when.slice(0,10), when, savedAt:new Date().toISOString(), source: prev?.source || 'manual',
+    activityOther:$('#w-activity-other').value, minutes:$('#w-min').value, km:$('#w-km').value, kcal:$('#w-kcal').value, notes:$('#w-notes').value, exercises: readEx() };
+  WO_SEGS.forEach(f => e[f]=getSeg(r,f));
+  if (!e.activity && !e.activityOther) return toast('Pick an activity');
+  upsert(e); resetWorkout(); toast('Workout saved');
+};
+
+// ---------- Apple Health import (via Shortcut + clipboard) ----------
+// Accepts "key: value" lines. Known keys: date, steps, active kcal, exercise min, resting hr, hrv, sleep h, weight kg,
+// and any number of "workout: <type> | <minutes> min | <kcal> kcal | <km> km | <HH:MM>" lines.
+const HKEYS = { steps:'steps', 'active kcal':'activeKcal', 'active energy':'activeKcal', 'exercise min':'exerciseMin', 'resting hr':'restingHR',
+  hrv:'hrv', 'sleep h':'sleepH', sleep:'sleepH', 'weight kg':'weightKg', weight:'weightKg' };
+const firstNum = v => { const m = String(v).replace(/,(?=\d{3}\b)/g,'').replace(',', '.').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
+function parseHealth(text){
+  const out = { date: today(), workouts: [] };
+  text.split(/\r?\n/).forEach(line => {
+    const m = line.match(/^\s*([^:]+?)\s*:\s*(.+)$/); if(!m) return;
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k==='date') { const d = v.match(/\d{4}-\d{2}-\d{2}/); if (d) out.date = d[0]; }
+    else if (k==='workout') {
+      const parts = v.split('|').map(x=>x.trim()); const w = { activityOther: parts[0] };
+      parts.slice(1).forEach(x => { const n = firstNum(x); if (/min/i.test(x)) w.minutes=n; else if (/kcal|cal/i.test(x)) w.kcal=Math.round(n); else if (/km/i.test(x)) w.km=n; else if (/^\d{1,2}:\d{2}/.test(x)) w.time=x.slice(0,5); });
+      out.workouts.push(w);
+    }
+    else if (HKEYS[k] && firstNum(v)!=null) { const n = firstNum(v); out[HKEYS[k]] = ['sleepH','weightKg'].includes(HKEYS[k]) ? Math.round(n*10)/10 : Math.round(n); }
+  });
+  return out;
+}
+function importHealth(text){
+  const h = parseHealth(text);
+  const fields = Object.keys(h).filter(k => !['date','workouts'].includes(k));
+  if (!fields.length && !h.workouts.length) return toast('No Health numbers found in that text');
+  const existing = entries.find(e => e.type==='healthday' && e.date===h.date);
+  const hd = { ...(existing||{}), id: existing?.id || crypto.randomUUID(), type:'healthday', date:h.date, savedAt:new Date().toISOString() };
+  fields.forEach(k => hd[k] = h[k]);
+  const i = entries.findIndex(x=>x.id===hd.id); if (i>=0) entries[i]=hd; else entries.push(hd);
+  let added = 0;
+  h.workouts.forEach(w => {
+    const dup = entries.find(e => e.type==='workout' && e.source==='health' && e.date===h.date && e.activityOther===w.activityOther && String(e.minutes)===String(w.minutes ?? ''));
+    if (dup) return;
+    const when = `${h.date}T${w.time || '12:00'}`;
+    entries.push({ id:crypto.randomUUID(), type:'workout', source:'health', date:h.date, when, savedAt:new Date().toISOString(), activity:'', activityOther:w.activityOther,
+      minutes: w.minutes ?? '', kcal: w.kcal ?? '', km: w.km ?? '', rpe:'', backDuring:'', backNext:'', exercises:[], notes:'' });
+    added++;
+  });
+  upsert(hd); showHealthDay(h.date);
+  toast(`Imported ${h.date}: ${fields.length} numbers, ${added} workout${added===1?'':'s'}`);
+}
+function showHealthDay(date){
+  const hd = entries.find(e => e.type==='healthday' && e.date===(date||today()));
+  $('#health-today').innerHTML = hd ? healthChips(hd).map(t=>`<span class="chip">${esc(t)}</span>`).join('') : '';
+}
+const healthChips = hd => [hd.steps!=null && `${hd.steps} steps`, hd.activeKcal!=null && `${hd.activeKcal} active kcal`, hd.exerciseMin!=null && `${hd.exerciseMin} exercise min`,
+  hd.restingHR!=null && `resting HR ${hd.restingHR}`, hd.hrv!=null && `HRV ${hd.hrv}`, hd.sleepH!=null && `sleep ${hd.sleepH} h`, hd.weightKg!=null && `${hd.weightKg} kg`].filter(Boolean);
+$('#health-paste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); importHealth(t); }
+  catch { toast('Clipboard blocked. Use the paste box below.'); $('#v-workout details').open = true; }
+};
+$('#health-import').onclick = () => { importHealth($('#health-text').value); $('#health-text').value=''; };
+
 function upsert(e){ const i=entries.findIndex(x=>x.id===e.id); if(i>=0) entries[i]=e; else entries.push(e);
   entries.sort((a,b)=>(a.when||a.date).localeCompare(b.when||b.date)); store(entries); editingId=null; render(); }
 
@@ -427,6 +591,10 @@ function edit(id){
   if (e.type==='daily'){ const r=$('#v-daily'); show('daily'); $('#d-date').value=e.date; $('#d-apap').value=e.apap||''; $('#d-apron').value=e.apronHours||'';
     $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f]));
     sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); $('#save-daily').textContent='Update entry'; }
+  else if (e.type==='workout'){ const r=$('#v-workout'); show('workout'); $('#w-when').value=e.when; $('#w-activity-other').value=e.activityOther||'';
+    $('#w-min').value=e.minutes??''; $('#w-km').value=e.km??''; $('#w-kcal').value=e.kcal??''; $('#w-notes').value=e.notes||'';
+    WO_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(exRow); syncGym(); $('#save-workout').textContent='Update workout'; }
+  else if (e.type==='healthday'){ return toast('Health imports can be re-imported or deleted, not edited'); }
   else { const r=$('#v-episode'); show('episode'); $('#e-when').value=e.when; $('#e-trigger-other').value=e.triggerOther||''; $('#e-days').value=e.recoveryDays||'';
     $('#e-notes').value=e.notes||''; EP_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-episode').textContent='Update episode'; }
   window.scrollTo(0,0);
@@ -448,6 +616,8 @@ function render(){
     ['Avg worst pain', avg(daily.map(e=>num(e.painMax)))],
     ['Nights woken after 2am', daily.filter(e=>e.night==='After 2am'||e.night==='Both').length + ' / ' + daily.length],
     ['Episodes', recent.filter(e=>e.type==='episode').length],
+    ['Workouts', recent.filter(e=>e.type==='workout').length],
+    ['Avg steps', (v => v==='–' ? v : Math.round(v))(avg(recent.filter(e=>e.type==='healthday').map(e=>e.steps??null)))],
   ];
   $('#stats').innerHTML = stats.map(([k,v])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   // list
@@ -461,12 +631,18 @@ function render(){
       e.amStiff!=='' && `AM stiffness ${e.amStiff} min`, e.easedBy && `eased by ${e.easedBy.toLowerCase()}`,
       e.night && e.night!=='No' && `woke ${e.night.toLowerCase()}`, e.painMax!=='' && `worst ${e.painMax}/10`,
       e.celecoxib!=='' && `celecoxib ${e.celecoxib}`, e.joints?.length && e.joints.join(', ') ].filter(Boolean).join(' · ');
+    else if (e.type==='workout') body = [ e.activity && e.activity!=='Other' ? e.activity : e.activityOther, e.minutes!=='' && e.minutes!=null && `${e.minutes} min`,
+      e.km && `${e.km} km`, e.kcal && `${e.kcal} kcal`, e.rpe && `RPE ${e.rpe}`, e.backDuring && `back ${e.backDuring.toLowerCase()}`, e.backNext && `next AM ${e.backNext.toLowerCase()}`,
+      e.exercises?.length && e.exercises.map(x=>`${x.name} ${[x.sets,x.reps].filter(Boolean).join('×')}${x.kg?` @${x.kg}kg`:''}`).join(', '),
+      e.source==='health' && 'from Health' ].filter(Boolean).join(' · ');
+    else if (e.type==='healthday') body = healthChips(e).join(' · ');
     else body = [ e.side, e.trigger==='Other'? e.triggerOther : e.trigger, e.severity!=='' && `${e.severity}/10`, e.sinceUp && `${e.sinceUp} after rising`,
       e.preTension && e.preTension!=='No' && `tension ${e.preTension.toLowerCase()}` ].filter(Boolean).join(' · ');
-    return `<div class="entry"><span class="tag ${e.type==='episode'?'ep':''}">${e.type==='episode'?'Episode':'Daily'}</span>
-      <b>${esc(e.type==='episode'? e.when.replace('T',' ') : e.date)}</b><div>${esc(body)}</div>
+    const TAG = {episode:['ep','Episode'], workout:['wo','Workout'], healthday:['hd','Health'], daily:['','Daily']}[e.type] || ['', e.type];
+    return `<div class="entry"><span class="tag ${TAG[0]}">${TAG[1]}</span>
+      <b>${esc(e.when ? e.when.replace('T',' ') : e.date)}</b><div>${esc(body)}</div>
       ${e.notes?`<div class="hint">${esc(e.notes)}</div>`:''}
-      <div class="row"><button class="ghost" onclick="edit('${e.id}')">Edit</button><button class="ghost danger" onclick="del('${e.id}')">Delete</button></div></div>`;
+      <div class="row">${e.type==='healthday'?'':`<button class="ghost" onclick="edit('${e.id}')">Edit</button>`}<button class="ghost danger" onclick="del('${e.id}')">Delete</button></div></div>`;
   }).join('') : '<div class="hint">No entries yet.</div>';
   renderTrends();
 }
@@ -505,8 +681,10 @@ async function shareOrDownload(name, text, mime){
   const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 $('#exp-csv').onclick = () => {
-  const cols = ['type','date','when',...DAILY_SEGS,'skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays','notes','savedAt'];
-  const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites'); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
+  const cols = ['type','date','when',...DAILY_SEGS,'skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
+    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','notes','savedAt'];
+  const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
+    if (c==='exercises') v = (v||[]).map(x=>`${x.name} ${x.sets}x${x.reps}@${x.kg}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
   shareOrDownload(`healthlog-${today()}.csv`, csv, 'text/csv');
 };
@@ -522,11 +700,11 @@ $('#imp-json').onchange = async ev => {
 
 // nav
 function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)); $$('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); if(v==='history') render(); }
-$$('nav button').forEach(b=>b.onclick=()=>{ editingId=null; show(b.dataset.v); });
+$$('nav button').forEach(b=>b.onclick=()=>{ if(editingId){ editingId=null; resetDaily(); resetEpisode(); resetWorkout(); } show(b.dataset.v); });
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-resetDaily(); resetEpisode(); render();
+resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); render();
 </script>
 </body>
 </html>
