@@ -99,6 +99,8 @@
   .searchbar input { flex:1; }
   #scanbox { display:none; margin:0 12px; position:relative; }
   #scanbox video { width:100%; border-radius:12px; background:#000; max-height:45vh; object-fit:cover; }
+  .mrow { display:grid; grid-template-columns:62px 1fr auto; gap:8px; align-items:center; margin-top:8px; font-size:14px; }
+  .mrow .bar { margin-top:0; }
   .daynav { display:flex; gap:6px; align-items:center; } .daynav input { flex:1; }
   .dot { width:40px; height:40px; border-radius:50%; border:2px solid var(--line); background:var(--bg); color:var(--ink); font-weight:700; font-size:15px; padding:0; }
   .dot.done { background:hsl(120,55%,40%); border-color:hsl(120,55%,40%); color:#fff; }
@@ -392,13 +394,55 @@
   </div>
   <div class="card"><div id="f-meals"></div></div>
   <div class="card">
-    <details><summary>Food settings</summary>
-      <label>Daily calorie goal (kcal)</label><input type="number" inputmode="numeric" id="f-goal" placeholder="e.g. 2200">
-      <label>Daily protein goal (g)</label><input type="number" inputmode="numeric" id="f-pgoal" placeholder="e.g. 140">
+    <h2>Weight</h2>
+    <div class="daynav"><input type="number" inputmode="decimal" id="wt-kg" placeholder="Today's weight (kg)"><button type="button" class="ghost" id="wt-save">Log</button></div>
+    <div id="wt-trend" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <details id="f-profile"><summary>My targets and profile</summary>
+      <div class="hint">Used to work out your daily calories (Mifflin-St Jeor) and macros. Stored only on this phone.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label>Sex</label><select id="pf-sex"><option value="m">Male</option><option value="f">Female</option></select></div>
+        <div><label>Age</label><input type="number" inputmode="numeric" id="pf-age"></div>
+        <div><label>Height (cm)</label><input type="number" inputmode="decimal" id="pf-height"></div>
+        <div><label>Weight (kg)</label><input type="number" inputmode="decimal" id="pf-weight" placeholder="from weight log"></div>
+      </div>
+      <label>Activity outside planned exercise</label>
+      <select id="pf-activity">
+        <option value="1.2">Mostly sitting</option>
+        <option value="1.375">On my feet part of the day</option>
+        <option value="1.55">On my feet most of the day</option>
+        <option value="1.725">Physical job</option>
+      </select>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pf-usehealth" style="width:22px;height:22px"> Add exercise calories from my Health import</label>
+      <div class="hint">If off, the plan's 5 sessions a week are built in as an average (about 250 kcal a day).</div>
+      <label>Goal</label>
+      <select id="pf-goal">
+        <option value="-500">Lose about 0.5 kg a week</option>
+        <option value="-250">Lose about 0.25 kg a week</option>
+        <option value="0">Maintain weight</option>
+        <option value="250">Gain slowly (about 0.25 kg a week)</option>
+      </select>
+      <label>Protein (g per kg body weight)</label>
+      <select id="pf-protein">
+        <option value="1.2">1.2 (minimum for active adults)</option>
+        <option value="1.6">1.6 (keeps and builds muscle)</option>
+        <option value="2.0">2.0 (while losing weight, protects muscle)</option>
+      </select>
+      <details style="margin-top:10px"><summary>Override any target</summary>
+        <div class="hint">Leave blank to use the recommended value.</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div><label>kcal</label><input type="number" inputmode="numeric" id="f-goal"></div>
+          <div><label>Protein g</label><input type="number" inputmode="numeric" id="f-pgoal"></div>
+          <div><label>Carbs g</label><input type="number" inputmode="numeric" id="f-cgoal"></div>
+          <div><label>Fat g</label><input type="number" inputmode="numeric" id="f-fgoal"></div>
+        </div>
+      </details>
       <label>USDA FoodData Central API key (optional)</label><input type="text" id="f-usda" placeholder="Leave blank to use the shared demo key" autocapitalize="off" autocomplete="off">
-      <div class="hint">The demo key allows about 30 searches an hour. A free personal key (fdc.nal.usda.gov › API key signup) removes that limit. It is stored only on this phone.</div>
-      <button type="button" class="ghost" id="f-save-settings" style="margin-top:10px">Save settings</button>
+      <div class="hint">The demo key allows about 30 searches an hour. A free personal key (fdc.nal.usda.gov › API key signup) removes that limit.</div>
+      <button type="button" class="primary" id="f-save-settings">Save</button>
     </details>
+    <div id="f-explain" class="hint" style="margin-top:8px"></div>
   </div>
 </section>
 
@@ -848,13 +892,14 @@ function render(){
       e.exercises?.length && e.exercises.map(x=>`${x.name} ${[x.sets,x.reps].filter(Boolean).join('×')}${x.kg?` @${x.kg}kg`:''}`).join(', '),
       e.source==='health' && 'from Health', e.planSession && `plan ${e.planSession}` ].filter(Boolean).join(' · ');
     else if (e.type==='healthday') body = healthChips(e).join(' · ');
+    else if (e.type==='weight') body = `${e.kg} kg`;
     else body = [ e.side, e.trigger==='Other'? e.triggerOther : e.trigger, e.severity!=='' && `${e.severity}/10`, e.sinceUp && `${e.sinceUp} after rising`,
       e.preTension && e.preTension!=='No' && `tension ${e.preTension.toLowerCase()}` ].filter(Boolean).join(' · ');
-    const TAG = {episode:['ep','Episode'], workout:['wo','Workout'], healthday:['hd','Health'], daily:['','Daily']}[e.type] || ['', e.type];
+    const TAG = {episode:['ep','Episode'], workout:['wo','Workout'], healthday:['hd','Health'], weight:['hd','Weight'], daily:['','Daily']}[e.type] || ['', e.type];
     return `<div class="entry"><span class="tag ${TAG[0]}">${TAG[1]}</span>
       <b>${esc(e.when ? e.when.replace('T',' ') : e.date)}</b><div>${esc(body)}</div>
       ${e.notes?`<div class="hint">${esc(e.notes)}</div>`:''}
-      <div class="row">${e.type==='healthday'?'':`<button class="ghost" onclick="edit('${e.id}')">Edit</button>`}<button class="ghost danger" onclick="del('${e.id}')">Delete</button></div></div>`;
+      <div class="row">${['healthday','weight'].includes(e.type)?'':`<button class="ghost" onclick="edit('${e.id}')">Edit</button>`}<button class="ghost danger" onclick="del('${e.id}')">Delete</button></div></div>`;
   }).join('') : '<div class="hint">No entries yet.</div>';
   renderTrends();
 }
@@ -899,7 +944,7 @@ async function shareOrDownload(name, text, mime){
 }
 $('#exp-csv').onclick = () => {
   const cols = ['type','date','when',...DAILY_SEGS,'phq2Score','gad2Score','sleepHours','moodNote','skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
-    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','savedAt'];
+    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','savedAt'];
   const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
     if (c==='exercises') v = (v||[]).map(x=>`${x.name} ${x.sets}x${x.reps}@${x.kg}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');

@@ -66,19 +66,76 @@ async function usdaSearch(q) {
 function foodDayEntries(d) { return entries.filter(e => e.type === 'food' && e.date === d); }
 function sumFood(list) { return list.reduce((s, e) => ({ kcal: s.kcal + (e.kcal || 0), p: s.p + (e.p || 0), c: s.c + (e.c || 0), f: s.f + (e.f || 0), fib: s.fib + (e.fib || 0) }), { kcal: 0, p: 0, c: 0, f: 0, fib: 0 }); }
 
+// ----- Targets
+function latestWeight(upTo) {
+  const ws = entries.filter(e => (e.type === 'weight' || (e.type === 'healthday' && e.weightKg != null)) && (!upTo || e.date <= upTo))
+    .map(e => ({ date: e.date, kg: +(e.kg ?? e.weightKg) })).sort((x, y) => x.date.localeCompare(y.date));
+  return ws.length ? ws[ws.length - 1].kg : null;
+}
+function avgActive(d) {
+  const since = new Date(new Date(d + 'T12:00') - 7 * 864e5).toISOString().slice(0, 10);
+  const v = entries.filter(e => e.type === 'healthday' && e.activeKcal != null && e.date > since && e.date <= d).map(e => +e.activeKcal);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+// Returns {kcal, p, c, f, fib, why} or null if the profile is incomplete.
+function targets(d) {
+  const kg = +settings.weight || latestWeight(d), cm = +settings.height, age = +settings.age;
+  let t = null;
+  if (kg && cm && age) {
+    const bmr = 10 * kg + 6.25 * cm - 5 * age + (settings.sex === 'f' ? -161 : 5);
+    const act = +(settings.activity || 1.2);
+    let exercise, exWhy;
+    if (settings.useHealth) {
+      const hd = entries.find(e => e.type === 'healthday' && e.date === d);
+      const a = hd?.activeKcal != null ? +hd.activeKcal : avgActive(d);
+      exercise = a ?? 250; exWhy = hd?.activeKcal != null ? `${r0(exercise)} kcal exercise today (Health)` : a != null ? `${r0(exercise)} kcal exercise (7-day Health average)` : '250 kcal exercise (no Health data yet)';
+    } else { exercise = 250; exWhy = '~250 kcal/day for the 5-day plan'; }
+    const goalAdj = +(settings.goal ?? 0);
+    const floor = settings.sex === 'f' ? 1200 : 1500;
+    const kcal = Math.max(floor, Math.round((bmr * act + exercise + goalAdj) / 10) * 10);
+    const p = Math.round(kg * +(settings.proteinPerKg || 1.6));
+    const f = Math.round(kcal * 0.28 / 9);
+    const c = Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4));
+    const fib = Math.max(30, Math.round(kcal / 1000 * 14));
+    const bmi = kg / Math.pow(cm / 100, 2);
+    t = { kcal, p, c, f, fib, why: `BMR ${r0(bmr)} × ${act} activity + ${exWhy}${goalAdj ? ` ${goalAdj > 0 ? '+' : '−'} ${Math.abs(goalAdj)} for your goal` : ''} = ${kcal} kcal. Protein ${settings.proteinPerKg || 1.6} g/kg at ${r1(kg)} kg, fat 28% of calories, carbs the rest, fibre 14 g per 1000 kcal (at least 30). BMI ${r1(bmi)}.` };
+  }
+  const o = { kcal: +settings.kcalGoal, p: +settings.proteinGoal, c: +settings.carbGoal, f: +settings.fatGoal };
+  if (Object.values(o).some(Boolean)) {
+    t = t || { kcal: 0, p: 0, c: 0, f: 0, fib: 30, why: '' };
+    Object.entries(o).forEach(([k, v]) => { if (v) t[k] = v; });
+    t.why += ' Some targets are your own overrides.';
+  }
+  return t;
+}
+function macroRow(label, got, goal, unit, overIsBad = true) {
+  const pct = goal ? Math.min(100, got / goal * 100) : 0;
+  const over = goal && got > goal * 1.05;
+  const color = !goal ? 'var(--line)' : over && overIsBad ? 'hsl(0,70%,45%)' : got >= goal * 0.9 ? 'hsl(120,55%,40%)' : 'var(--accent2)';
+  return `<div class="mrow"><span>${label}</span><div class="bar"><div style="width:${pct}%;background:${color}"></div></div>
+    <span><b>${r0(got)}</b>${goal ? `<span class="hint"> / ${r0(goal)}${unit}</span>` : unit}</span></div>`;
+}
+
 function renderFood() {
   $('#f-date').value = foodDate;
   const list = foodDayEntries(foodDate), tot = sumFood(list);
-  const goal = +settings.kcalGoal || 0, pGoal = +settings.proteinGoal || 0;
+  const t = targets(foodDate);
   const hd = entries.find(e => e.type === 'healthday' && e.date === foodDate);
-  const pct = goal ? Math.min(100, tot.kcal / goal * 100) : 0;
   $('#f-summary').innerHTML = `
     <div class="stats">
-      <div class="stat"><div class="v">${r0(tot.kcal)}${goal ? `<span class="hint"> / ${goal}</span>` : ''}</div><div class="k">kcal eaten${goal ? ` · ${r0(goal - tot.kcal)} left` : ''}</div></div>
-      <div class="stat"><div class="v">${r0(tot.p)}${pGoal ? `<span class="hint"> / ${pGoal}</span>` : ''} g</div><div class="k">protein</div></div>
+      <div class="stat"><div class="v">${r0(tot.kcal)}${t ? `<span class="hint"> / ${t.kcal}</span>` : ''}</div><div class="k">kcal eaten${t ? ` · ${r0(t.kcal - tot.kcal)} ${t.kcal - tot.kcal >= 0 ? 'left' : 'over'}` : ''}</div></div>
+      <div class="stat"><div class="v">${r0(tot.p)}${t ? `<span class="hint"> / ${t.p}</span>` : ''} g</div><div class="k">protein</div></div>
     </div>
-    ${goal ? `<div class="bar"><div style="width:${pct}%;background:${tot.kcal > goal ? 'var(--warn)' : 'var(--accent2)'}"></div></div>` : ''}
-    <div class="hint" style="margin-top:6px">Carbs ${r0(tot.c)} g · Fat ${r0(tot.f)} g · Fibre ${r0(tot.fib)} g${hd?.activeKcal != null ? ` · Active burn ${hd.activeKcal} kcal (Health)` : ''}</div>`;
+    ${macroRow('kcal', tot.kcal, t?.kcal, '')}
+    ${macroRow('Protein', tot.p, t?.p, ' g', false)}
+    ${macroRow('Carbs', tot.c, t?.c, ' g')}
+    ${macroRow('Fat', tot.f, t?.f, ' g')}
+    ${macroRow('Fibre', tot.fib, t?.fib, ' g', false)}
+    ${t ? '' : `<div class="hint" style="margin-top:8px">Fill in <a href="#" id="f-open-profile">My targets and profile</a> below to get recommended calories and macros.</div>`}
+    ${hd?.activeKcal != null ? `<div class="hint" style="margin-top:6px">Active burn today: ${hd.activeKcal} kcal (Health)</div>` : ''}`;
+  const op = $('#f-open-profile'); if (op) op.onclick = ev => { ev.preventDefault(); $('#f-profile').open = true; $('#f-profile').scrollIntoView({ behavior: 'smooth' }); };
+  $('#f-explain').textContent = t?.why || '';
+  renderWeight();
   $('#f-meals').innerHTML = MEALS.map(m => {
     const items = list.filter(e => e.meal === m), mt = sumFood(items);
     return `<div class="meal"><div class="mealhead"><b>${m}</b><span class="hint">${r0(mt.kcal)} kcal</span></div>
@@ -254,6 +311,39 @@ $('#pf-amt').oninput = portionCalc; $('#pf-unit').onchange = portionCalc;
 $('#pf-add').onclick = addPortion; $('#pf-cancel').onclick = closePortion; $('#portion-bg').onclick = closePortion;
 $('#cf-save').onclick = saveCustom; $('#cf-cancel').onclick = () => { $('#custom').classList.remove('on'); $('#custom-bg').classList.remove('on'); };
 $('#custom-bg').onclick = $('#cf-cancel').onclick;
-$('#f-goal').value = settings.kcalGoal || ''; $('#f-pgoal').value = settings.proteinGoal || ''; $('#f-usda').value = settings.usdaKey || '';
-$('#f-save-settings').onclick = () => { settings.kcalGoal = $('#f-goal').value; settings.proteinGoal = $('#f-pgoal').value; settings.usdaKey = $('#f-usda').value.trim(); saveSettings(); renderFood(); toast('Settings saved'); };
+function loadProfileForm() {
+  $('#pf-sex').value = settings.sex || 'm'; $('#pf-age').value = settings.age || ''; $('#pf-height').value = settings.height || '';
+  $('#pf-weight').value = settings.weight || ''; $('#pf-weight').placeholder = latestWeight() ? `${latestWeight()} (from weight log)` : 'or use the weight log';
+  $('#pf-activity').value = settings.activity || '1.2'; $('#pf-usehealth').checked = !!settings.useHealth;
+  $('#pf-goal').value = settings.goal ?? '0'; $('#pf-protein').value = settings.proteinPerKg || '1.6';
+  $('#f-goal').value = settings.kcalGoal || ''; $('#f-pgoal').value = settings.proteinGoal || ''; $('#f-cgoal').value = settings.carbGoal || ''; $('#f-fgoal').value = settings.fatGoal || '';
+  $('#f-usda').value = settings.usdaKey || '';
+}
+$('#f-save-settings').onclick = () => {
+  Object.assign(settings, { sex: $('#pf-sex').value, age: $('#pf-age').value, height: $('#pf-height').value, weight: $('#pf-weight').value,
+    activity: $('#pf-activity').value, useHealth: $('#pf-usehealth').checked, goal: $('#pf-goal').value, proteinPerKg: $('#pf-protein').value,
+    kcalGoal: $('#f-goal').value, proteinGoal: $('#f-pgoal').value, carbGoal: $('#f-cgoal').value, fatGoal: $('#f-fgoal').value, usdaKey: $('#f-usda').value.trim() });
+  saveSettings(); renderFood(); toast('Saved'); $('#f-profile').open = false; window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+// ----- Weight log
+function renderWeight() {
+  const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 59);
+  const idx = d => Math.round((new Date(d + 'T00:00') - start) / 864e5);
+  const pts = entries.filter(e => e.type === 'weight' || (e.type === 'healthday' && e.weightKg != null))
+    .map(e => ({ x: idx(e.date), y: +(e.kg ?? e.weightKg), date: e.date })).filter(p => p.x >= 0 && p.x < 60).sort((a, b) => a.x - b.x);
+  if (!pts.length) { $('#wt-trend').innerHTML = '<div class="hint">Log your weight a few mornings a week to see a trend. It also keeps your calorie target up to date.</div>'; return; }
+  const lo = Math.min(...pts.map(p => p.y)) - 1, hi = Math.max(...pts.map(p => p.y)) + 1;
+  const shifted = pts.map(p => ({ x: p.x, y: r1(p.y - lo) }));
+  const last7 = pts.filter(p => p.x >= 53), first7 = pts.filter(p => p.x < 7);
+  const av = a => a.reduce((s, p) => s + p.y, 0) / a.length;
+  const change = last7.length && first7.length && pts.length > 2 ? ` · change over 60 days ${av(last7) - av(first7) > 0 ? '+' : ''}${r1(av(last7) - av(first7))} kg` : '';
+  $('#wt-trend').innerHTML = spark(shifted, hi - lo, '#6a4fb3', `Weight, ${r1(lo)}–${r1(hi)} kg range`).replace(/latest <b>[^<]*<\/b>/, `latest <b>${pts[pts.length - 1].y} kg</b>${last7.length ? ` · 7-day average ${r1(av(last7))} kg` : ''}${change}`);
+}
+$('#wt-save').onclick = () => {
+  const kg = parseFloat(String($('#wt-kg').value).replace(',', '.')); if (!(kg > 20 && kg < 400)) return toast('Enter weight in kg');
+  const d = foodDate; const ex = entries.find(e => e.type === 'weight' && e.date === d);
+  if (ex) ex.kg = kg; else entries.push({ id: crypto.randomUUID(), type: 'weight', date: d, kg, savedAt: new Date().toISOString() });
+  store(entries); $('#wt-kg').value = ''; renderFood(); loadProfileForm(); toast(`Logged ${kg} kg for ${d}`);
+};
+loadProfileForm();
 renderFood();
