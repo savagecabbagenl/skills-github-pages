@@ -125,9 +125,6 @@
     <label>How functional am I today? (0 = couldn't function, 10 = fully normal)</label>
     <div class="seg scale" data-f="function" data-dir="up" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
-    <label>Mood today (0 = very low, 10 = great)</label>
-    <div class="seg scale" data-f="mood" data-dir="up" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
-
     <label>Where is it today? Tap the body to rate each spot.</label>
     <div class="maptabs" id="maptabs">
       <button type="button" class="on" data-m="skin">Psoriasis</button>
@@ -187,8 +184,60 @@
 
     <label>Notes</label>
     <textarea id="d-notes"></textarea>
+  </div>
 
-    <button class="primary" id="save-daily">Save daily entry</button>
+  <div class="card" id="mood-card">
+    <h2>Mood and wellbeing</h2>
+    <div class="hint">Rate the day as a whole. Green is good, red is bad on every scale.</div>
+
+    <label>Mood (0 = very low, 10 = great)</label>
+    <div class="seg scale" data-f="mood" data-dir="up" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Energy (0 = exhausted, 10 = full of energy)</label>
+    <div class="seg scale" data-f="energy" data-dir="up" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Motivation (0 = none, 10 = high)</label>
+    <div class="seg scale" data-f="motivation" data-dir="up" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Stress (0 = none, 10 = overwhelming)</label>
+    <div class="seg scale" data-f="stress" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Anxiety / on edge (0 = none, 10 = severe)</label>
+    <div class="seg scale" data-f="anxiety" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Irritability</label>
+    <div class="seg" data-f="irritability" data-dir="down" data-opts="None,Mild,Moderate,Marked"></div>
+
+    <label>How much did pain drag my mood down?</label>
+    <div class="seg" data-f="painMood" data-dir="down" data-opts="Not at all,A little,Moderately,A lot"></div>
+
+    <label>Sleep quality last night</label>
+    <div class="seg" data-f="sleepQ" data-dir="up" data-opts="Poor,Fair,Good,Great"></div>
+
+    <label>Hours slept</label>
+    <input type="number" inputmode="decimal" id="d-sleeph" placeholder="e.g. 6.5">
+    <div class="hint" id="sleep-hint"></div>
+
+    <label>What affected my mood today? (optional)</label>
+    <textarea id="d-moodnote" placeholder="e.g. long cath list, bad night, good run with the dog"></textarea>
+
+    <details id="weekly-check" style="margin-top:14px">
+      <summary>Weekly check (PHQ-2 and GAD-2) <span id="weekly-due" class="hint"></span></summary>
+      <div class="hint">Over the last 2 weeks, how often have you been bothered by…</div>
+      <label>Little interest or pleasure in doing things</label>
+      <div class="seg" data-f="phq1" data-dir="down" data-opts="Not at all,Several days,More than half,Nearly every day"></div>
+      <label>Feeling down, depressed or hopeless</label>
+      <div class="seg" data-f="phq2" data-dir="down" data-opts="Not at all,Several days,More than half,Nearly every day"></div>
+      <label>Feeling nervous, anxious or on edge</label>
+      <div class="seg" data-f="gad1" data-dir="down" data-opts="Not at all,Several days,More than half,Nearly every day"></div>
+      <label>Not being able to stop or control worrying</label>
+      <div class="seg" data-f="gad2" data-dir="down" data-opts="Not at all,Several days,More than half,Nearly every day"></div>
+      <div class="hint" id="weekly-score" style="margin-top:8px"></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <button class="primary" id="save-daily" style="margin-top:0">Save daily entry</button>
   </div>
 </section>
 
@@ -484,7 +533,8 @@ const setSeg = (root, f, v) => {
 };
 
 function resetDaily(){ const r=$('#v-daily'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
-  $('#d-date').value=today(); ['#d-apap','#d-apron','#d-ftf','#d-notes'].forEach(s=>$(s).value='');
+  $('#d-date').value=today(); ['#d-apap','#d-apron','#d-ftf','#d-notes','#d-sleeph','#d-moodnote'].forEach(s=>$(s).value='');
+  prefillSleep(); updateWeekly();
   const last = [...entries].reverse().find(e=>e.type==='daily');
   if (last && last.celecoxib!=='') setSeg(r,'celecoxib',last.celecoxib); // carry over usual dose
   sites = { skinSites:{}, painSites:{} }; drawMaps();
@@ -603,14 +653,42 @@ $('#copy-last').onclick = () => {
 $('#clear-map').onclick = () => { sites[MAPS[mapMode].field] = {}; drawMaps(); };
 const sitesText = (obj, skin) => Object.entries(obj||{}).map(([id,v])=>`${REGION_BY_ID[id]?.label||id} ${skin?MAPS.skin.names[v]?.toLowerCase():v}`).join('; ');
 
-const DAILY_SEGS = ['function','mood','amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
+const DAILY_SEGS = ['function','mood','energy','motivation','stress','anxiety','irritability','painMood','sleepQ','phq1','phq2','gad1','gad2','amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
+// ---------- Mood helpers ----------
+const FREQ_SCORE = {'Not at all':0,'Several days':1,'More than half':2,'Nearly every day':3};
+function weeklyScores(e){
+  const v = ['phq1','phq2','gad1','gad2'].map(f => FREQ_SCORE[e[f]]);
+  if (v.every(x => x === undefined)) return null;
+  return { phq: (v[0]??0)+(v[1]??0), gad: (v[2]??0)+(v[3]??0) };
+}
+function updateWeekly(){
+  const r = $('#v-daily'); const cur = {}; ['phq1','phq2','gad1','gad2'].forEach(f => cur[f] = getSeg(r,f));
+  const sc = weeklyScores(cur);
+  $('#weekly-score').innerHTML = sc ? `PHQ-2 <b>${sc.phq}</b>/6 · GAD-2 <b>${sc.gad}</b>/6${(sc.phq>=3||sc.gad>=3) ? ' · 3 or more is the usual screening cut-off. Worth a conversation with your GP or a colleague you trust.' : ''}` : '';
+  const since = new Date(Date.now()-6*864e5).toISOString().slice(0,10);
+  const last = [...entries].reverse().find(e => e.type==='daily' && e.phq2Score!=null && e.id!==editingId);
+  const due = !last || last.date < since;
+  $('#weekly-due').textContent = due ? '· due' : `· done ${last.date}`;
+  if (due && !editingId) $('#weekly-check').open = true;
+}
+$$('#weekly-check .seg button').forEach(b => b.addEventListener('click', () => setTimeout(updateWeekly)));
+function prefillSleep(){
+  const d = $('#d-date').value || today();
+  const hd = entries.find(e => e.type==='healthday' && e.date===d && e.sleepH!=null);
+  if (hd && !$('#d-sleeph').value) { $('#d-sleeph').value = hd.sleepH; $('#sleep-hint').textContent = 'Filled in from your Health import.'; }
+  else $('#sleep-hint').textContent = '';
+}
+$('#d-date').addEventListener('change', prefillSleep);
+
 const EP_SEGS = ['side','trigger','sinceUp','preTension','severity','location','radiates'];
 
 $('#save-daily').onclick = () => {
   const r=$('#v-daily');
   const e = { id: editingId || crypto.randomUUID(), type:'daily', date: $('#d-date').value || today(), savedAt: new Date().toISOString(),
-    apap: $('#d-apap').value, apronHours: $('#d-apron').value, fingertipFloorCm: $('#d-ftf').value, notes: $('#d-notes').value };
+    apap: $('#d-apap').value, apronHours: $('#d-apron').value, fingertipFloorCm: $('#d-ftf').value, notes: $('#d-notes').value,
+    sleepHours: $('#d-sleeph').value, moodNote: $('#d-moodnote').value };
   DAILY_SEGS.forEach(f => e[f]=getSeg(r,f));
+  const sc = weeklyScores(e); if (sc) { e.phq2Score = sc.phq; e.gad2Score = sc.gad; }
   e.skinSites = {...sites.skinSites}; e.painSites = {...sites.painSites};
   upsert(e); resetDaily(); toast('Daily entry saved');
 };
@@ -714,8 +792,8 @@ function upsert(e){ const i=entries.findIndex(x=>x.id===e.id); if(i>=0) entries[
 function edit(id){
   const e = entries.find(x=>x.id===id); if(!e) return; editingId=id;
   if (e.type==='daily'){ const r=$('#v-daily'); show('daily'); $('#d-date').value=e.date; $('#d-apap').value=e.apap||''; $('#d-apron').value=e.apronHours||'';
-    $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f]));
-    sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); $('#save-daily').textContent='Update entry'; }
+    $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; $('#d-sleeph').value=e.sleepHours||''; $('#d-moodnote').value=e.moodNote||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f]));
+    sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); updateWeekly(); $('#save-daily').textContent='Update entry'; }
   else if (e.type==='workout'){ const r=$('#v-workout'); show('workout'); $('#w-when').value=e.when; $('#w-activity-other').value=e.activityOther||'';
     $('#w-min').value=e.minutes??''; $('#w-km').value=e.km??''; $('#w-kcal').value=e.kcal??''; $('#w-notes').value=e.notes||'';
     WO_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#w-plan').value=e.planSession||''; $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(exRow); syncGym(); $('#save-workout').textContent='Update workout'; }
@@ -737,6 +815,9 @@ function render(){
   const stats = [
     ['Avg function (0–10)', avg(daily.map(e=>num(e.function)))],
     ['Avg mood (0–10)', avg(daily.map(e=>num(e.mood)))],
+    ['Avg stress (0–10)', avg(daily.map(e=>num(e.stress)))],
+    ['Avg energy (0–10)', avg(daily.map(e=>num(e.energy)))],
+    ['Avg sleep (h)', avg(daily.map(e=>num(e.sleepHours)))],
     ['Avg psoriasis spots', avg(daily.map(e=>Object.keys(e.skinSites||{}).length))],
     ['Avg AM stiffness (min)', avg(daily.map(e=>num(e.amStiff)))],
     ['Avg worst pain', avg(daily.map(e=>num(e.painMax)))],
@@ -754,11 +835,14 @@ function render(){
     if (e.type==='daily') body = [
       e.function!=null && e.function!=='' && `function ${e.function}/10`,
       e.mood!=null && e.mood!=='' && `mood ${e.mood}/10`,
+      e.energy && `energy ${e.energy}/10`, e.stress && `stress ${e.stress}/10`, e.anxiety && `anxiety ${e.anxiety}/10`,
+      e.sleepHours && `slept ${e.sleepHours} h${e.sleepQ ? ` (${e.sleepQ.toLowerCase()})` : ''}`,
+      e.phq2Score!=null && `PHQ-2 ${e.phq2Score}, GAD-2 ${e.gad2Score}`, e.moodNote && `mood note: ${e.moodNote}`,
       Object.keys(e.skinSites||{}).length && `skin: ${sitesText(e.skinSites,true)}`,
       Object.keys(e.painSites||{}).length && `pain: ${sitesText(e.painSites)}`,
-      e.amStiff!=='' && `AM stiffness ${e.amStiff} min`, e.easedBy && `eased by ${e.easedBy.toLowerCase()}`,
-      e.night && e.night!=='No' && `woke ${e.night.toLowerCase()}`, e.painMax!=='' && `worst ${e.painMax}/10`,
-      e.celecoxib!=='' && `celecoxib ${e.celecoxib}`, e.joints?.length && e.joints.join(', ') ].filter(Boolean).join(' · ');
+      e.amStiff && `AM stiffness ${e.amStiff} min`, e.easedBy && `eased by ${e.easedBy.toLowerCase()}`,
+      e.night && e.night!=='No' && `woke ${e.night.toLowerCase()}`, e.painMax && `worst ${e.painMax}/10`,
+      e.celecoxib && `celecoxib ${e.celecoxib}`, e.joints?.length && e.joints.join(', ') ].filter(Boolean).join(' · ');
     else if (e.type==='workout') body = [ e.activity && e.activity!=='Other' ? e.activity : e.activityOther, e.minutes!=='' && e.minutes!=null && `${e.minutes} min`,
       e.km && `${e.km} km`, e.kcal && `${e.kcal} kcal`, e.rpe && `RPE ${e.rpe}`, e.backDuring && `back ${e.backDuring.toLowerCase()}`, e.backNext && `next AM ${e.backNext.toLowerCase()}`,
       e.exercises?.length && e.exercises.map(x=>`${x.name} ${[x.sets,x.reps].filter(Boolean).join('×')}${x.kg?` @${x.kg}kg`:''}`).join(', '),
@@ -793,6 +877,10 @@ function renderTrends(){
   $('#trends').innerHTML =
     spark(series(e=>e.function), 10, '#2f6fb0', 'Function (0–10)') +
     spark(series(e=>e.mood), 10, '#2e7d32', 'Mood (0–10)') +
+    spark(series(e=>e.energy), 10, '#c08a00', 'Energy (0–10)') +
+    spark(series(e=>e.stress), 10, '#b3261e', 'Stress (0–10)') +
+    spark(series(e=>e.sleepHours), 10, '#6a4fb3', 'Sleep (hours)') +
+    spark(series(e=>e.phq2Score), 6, '#555', 'PHQ-2 (weekly, 0–6)') +
     spark(series(e=>e.painMax), 10, '#b3261e', 'Worst back pain (0–10)') +
     spark(series(skinScore), Math.max(6, ...series(skinScore).map(p=>p.y)), '#e8875a', 'Psoriasis load (sum of spot severities)');
   const since = new Date(Date.now()-30*864e5).toISOString().slice(0,10);
@@ -810,7 +898,7 @@ async function shareOrDownload(name, text, mime){
   const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 $('#exp-csv').onclick = () => {
-  const cols = ['type','date','when',...DAILY_SEGS,'skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
+  const cols = ['type','date','when',...DAILY_SEGS,'phq2Score','gad2Score','sleepHours','moodNote','skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
     'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','savedAt'];
   const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
     if (c==='exercises') v = (v||[]).map(x=>`${x.name} ${x.sets}x${x.reps}@${x.kg}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
