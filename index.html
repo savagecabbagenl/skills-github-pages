@@ -31,6 +31,8 @@
   .seg button { flex:1 1 auto; min-width:56px; padding:10px 8px; border-radius:10px; border:1px solid var(--line);
                 background:var(--bg); color:var(--ink); font-size:15px; }
   .seg button.on { background:var(--accent2); color:#fff; border-color:var(--accent2); }
+  .seg button.rated { border-color:var(--c); box-shadow: inset 0 -4px 0 var(--c); }
+  .seg button.rated.on { background:var(--c); border-color:var(--c); color:var(--ct); box-shadow:none; }
   .scale button { min-width:0; flex:1 1 0; padding:10px 0; }
   .primary { width:100%; margin-top:16px; padding:14px; font-size:17px; font-weight:600; border:0; border-radius:12px;
              background:var(--accent2); color:#fff; }
@@ -115,7 +117,10 @@
     <input type="date" id="d-date">
 
     <label>How functional am I today? (0 = couldn't function, 10 = fully normal)</label>
-    <div class="seg scale" data-f="function" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+    <div class="seg scale" data-f="function" data-dir="up" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+
+    <label>Mood today (0 = very low, 10 = great)</label>
+    <div class="seg scale" data-f="mood" data-dir="up" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
     <label>Where is it today? Tap the body to rate each spot.</label>
     <div class="maptabs" id="maptabs">
@@ -133,25 +138,25 @@
     <details open style="margin-top:14px">
     <summary>Back and inflammatory details</summary>
     <label>Morning stiffness (minutes)</label>
-    <div class="seg" data-f="amStiff" data-opts="0,5,15,30,45,60,90,120+"></div>
+    <div class="seg" data-f="amStiff" data-dir="down" data-opts="0,5,15,30,45,60,90,120+"></div>
 
     <label>Stiffness eased by</label>
     <div class="seg" data-f="easedBy" data-opts="Movement,Rest,Neither,N/A"></div>
 
     <label>Night pain woke me</label>
-    <div class="seg" data-f="night" data-opts="No,Before 2am,After 2am,Both"></div>
+    <div class="seg" data-f="night" data-dir="down" data-opts="No,Before 2am,After 2am,Both"></div>
 
     <label>Back pain now (0–10)</label>
-    <div class="seg scale" data-f="pain" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+    <div class="seg scale" data-f="pain" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
     <label>Worst back pain today (0–10)</label>
-    <div class="seg scale" data-f="painMax" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+    <div class="seg scale" data-f="painMax" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
     <label>Tension building (pre-spasm feeling)</label>
-    <div class="seg" data-f="tension" data-opts="None,Mild,Moderate,Strong"></div>
+    <div class="seg" data-f="tension" data-dir="down" data-opts="None,Mild,Moderate,Strong"></div>
 
     <label>Neck stiffness</label>
-    <div class="seg" data-f="neck" data-opts="No,Mild,Marked"></div>
+    <div class="seg" data-f="neck" data-dir="down" data-opts="No,Mild,Marked"></div>
 
     <label>Other joints / entheses</label>
     <div class="seg multi" data-f="joints" data-opts="R knee swollen,L hip pain,R elbow (medial),Heel/Achilles,Fingers/toes,Buttock pain"></div>
@@ -166,7 +171,7 @@
     <input type="number" inputmode="decimal" id="d-apron" placeholder="e.g. 4">
 
     <label>Skin (psoriasis) today</label>
-    <div class="seg" data-f="skin" data-opts="Clear,Mild,Moderate,Bad"></div>
+    <div class="seg" data-f="skin" data-dir="down" data-opts="Clear,Mild,Moderate,Bad"></div>
 
     <label>Fingertip-to-floor (cm, optional)</label>
     <input type="number" inputmode="decimal" id="d-ftf" placeholder="distance from fingertips to floor">
@@ -202,7 +207,7 @@
     <div class="seg" data-f="preTension" data-opts="No,Minutes,Hours,Days"></div>
 
     <label>Peak severity (0–10)</label>
-    <div class="seg scale" data-f="severity" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
+    <div class="seg scale" data-f="severity" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
     <label>Pain location</label>
     <div class="seg" data-f="location" data-opts="Paraspinal at belt,Below belt / dimple,Buttock,Midline,Diffuse"></div>
@@ -244,10 +249,10 @@
     <div class="seg scale" data-f="rpe" data-opts="1,2,3,4,5,6,7,8,9,10"></div>
 
     <label>Back during / right after</label>
-    <div class="seg" data-f="backDuring" data-opts="Better,Same,Worse,Tweaked it"></div>
+    <div class="seg" data-f="backDuring" data-dir="down" data-opts="Better,Same,Worse,Tweaked it"></div>
 
     <label>Back next morning (fill in later)</label>
-    <div class="seg" data-f="backNext" data-opts="Better,Same,Worse,Flare"></div>
+    <div class="seg" data-f="backNext" data-dir="down" data-opts="Better,Same,Worse,Flare"></div>
 
     <div id="gym-block">
       <label>Exercises (sets × reps × kg)</label>
@@ -410,11 +415,18 @@ const nowLocal = () => { const d=new Date(); return `${today()}T${pad(d.getHours
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1600); }
 
+// Green (good) to red (bad) colour for a rating. t: 0 = best, 1 = worst.
+const rateHue = t => Math.round(120 * (1 - Math.max(0, Math.min(1, t))));
+const rateColor = t => `hsl(${rateHue(t)},70%,44%)`;
+const rateText = t => { const h = rateHue(t); return h > 40 && h < 100 ? '#111' : '#fff'; };
+function tintButton(b, t){ b.classList.add('rated'); b.style.setProperty('--c', rateColor(t)); b.style.setProperty('--ct', rateText(t)); }
 // Build segmented controls
 $$('.seg[data-opts]').forEach(seg => {
   const multi = seg.classList.contains('multi');
-  seg.dataset.opts.split(',').forEach(o => {
+  const opts = seg.dataset.opts.split(','), dir = seg.dataset.dir;
+  opts.forEach((o, i) => {
     const b = document.createElement('button'); b.type='button'; b.textContent=o; b.dataset.val=o;
+    if (dir) { const t = opts.length > 1 ? i / (opts.length - 1) : 0; tintButton(b, dir === 'up' ? 1 - t : t); }
     b.onclick = () => {
       if (multi) b.classList.toggle('on');
       else { const was=b.classList.contains('on'); $$('button',seg).forEach(x=>x.classList.remove('on')); if(!was) b.classList.add('on'); }
@@ -497,10 +509,10 @@ const REGION_BY_ID = Object.fromEntries(REGIONS.map(r=>[r.id,r]));
 const MAPS = {
   skin: { field:'skinSites', title:'Psoriasis', levels:[1,2,3], names:{1:'Mild',2:'Moderate',3:'Severe'},
           hint:'1 mild (faint, thin) · 2 moderate (clearly raised, scaly) · 3 severe (thick, red, cracking or very itchy)',
-          color: v => ['','#f4c7a1','#e8875a','#b8452a'][v] },
+          color: v => rateColor((v - 1) / 2) },
   pain: { field:'painSites', title:'Pain', levels:[1,2,3,4,5,6,7,8,9,10], names:{},
           hint:'Pain at this spot today, 1 to 10 (worst it got).',
-          color: v => `hsl(${50 - v*5},85%,${70 - v*3.5}%)` },
+          color: v => rateColor((v - 1) / 9) },
 };
 let mapMode = 'skin';
 let sites = { skinSites:{}, painSites:{} };
@@ -525,7 +537,7 @@ function drawMaps(){
   $$('#maptabs button').forEach(b=>b.classList.toggle('on', b.dataset.m===mapMode));
   $('#legend').innerHTML = mapMode==='skin'
     ? M.levels.map(l=>`<div><span style="background:${M.color(l)}"></span>${M.names[l]}</div>`).join('')
-    : [2,5,8,10].map(l=>`<div><span style="background:${M.color(l)}"></span>${l}</div>`).join('');
+    : [1,4,7,10].map(l=>`<div><span style="background:${M.color(l)}"></span>${l}</div>`).join('');
   const chips = Object.entries(cur).sort((a,b)=>b[1]-a[1]);
   $('#site-chips').innerHTML = chips.length
     ? chips.map(([id,v])=>`<span class="chip">${esc(REGION_BY_ID[id]?.label||id)} <i>${mapMode==='skin'?M.names[v]:v}</i></span>`).join('')
@@ -537,7 +549,7 @@ function openSheet(id){
   $('#sheet-title').textContent = `${REGION_BY_ID[id].label}: ${M.title.toLowerCase()}`;
   $('#sheet-hint').textContent = M.hint;
   $('#sheet-opts').innerHTML = M.levels.map(l=>`<button type="button" data-v="${l}" class="${cur[id]===l?'on':''}">${mapMode==='skin'?M.names[l]:l}</button>`).join('');
-  $$('#sheet-opts button').forEach(b => b.onclick = () => { cur[id] = +b.dataset.v; closeSheet(); });
+  $$('#sheet-opts button').forEach(b => { const l = +b.dataset.v; tintButton(b, (l - 1) / (M.levels.length - 1)); b.onclick = () => { cur[id] = l; closeSheet(); }; });
   $('#sheet').classList.add('on'); $('#sheet-bg').classList.add('on');
 }
 function closeSheet(){ $('#sheet').classList.remove('on'); $('#sheet-bg').classList.remove('on'); sheetId=null; drawMaps(); }
@@ -553,7 +565,7 @@ $('#copy-last').onclick = () => {
 $('#clear-map').onclick = () => { sites[MAPS[mapMode].field] = {}; drawMaps(); };
 const sitesText = (obj, skin) => Object.entries(obj||{}).map(([id,v])=>`${REGION_BY_ID[id]?.label||id} ${skin?MAPS.skin.names[v]?.toLowerCase():v}`).join('; ');
 
-const DAILY_SEGS = ['function','amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
+const DAILY_SEGS = ['function','mood','amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
 const EP_SEGS = ['side','trigger','sinceUp','preTension','severity','location','radiates'];
 
 $('#save-daily').onclick = () => {
@@ -685,6 +697,7 @@ function render(){
   const avg = a => { const v=a.filter(x=>x!=null&&!isNaN(x)); return v.length? (v.reduce((s,x)=>s+x,0)/v.length).toFixed(1) : '–'; };
   const stats = [
     ['Avg function (0–10)', avg(daily.map(e=>num(e.function)))],
+    ['Avg mood (0–10)', avg(daily.map(e=>num(e.mood)))],
     ['Avg psoriasis spots', avg(daily.map(e=>Object.keys(e.skinSites||{}).length))],
     ['Avg AM stiffness (min)', avg(daily.map(e=>num(e.amStiff)))],
     ['Avg worst pain', avg(daily.map(e=>num(e.painMax)))],
@@ -701,6 +714,7 @@ function render(){
     let body;
     if (e.type==='daily') body = [
       e.function!=null && e.function!=='' && `function ${e.function}/10`,
+      e.mood!=null && e.mood!=='' && `mood ${e.mood}/10`,
       Object.keys(e.skinSites||{}).length && `skin: ${sitesText(e.skinSites,true)}`,
       Object.keys(e.painSites||{}).length && `pain: ${sitesText(e.painSites)}`,
       e.amStiff!=='' && `AM stiffness ${e.amStiff} min`, e.easedBy && `eased by ${e.easedBy.toLowerCase()}`,
@@ -739,6 +753,7 @@ function renderTrends(){
   const skinScore = e => e.skinSites ? Object.values(e.skinSites).reduce((s,v)=>s+v,0) : null;
   $('#trends').innerHTML =
     spark(series(e=>e.function), 10, '#2f6fb0', 'Function (0–10)') +
+    spark(series(e=>e.mood), 10, '#2e7d32', 'Mood (0–10)') +
     spark(series(e=>e.painMax), 10, '#b3261e', 'Worst back pain (0–10)') +
     spark(series(skinScore), Math.max(6, ...series(skinScore).map(p=>p.y)), '#e8875a', 'Psoriasis load (sum of spot severities)');
   const since = new Date(Date.now()-30*864e5).toISOString().slice(0,10);
