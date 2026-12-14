@@ -24,6 +24,25 @@ function big3(phase, flare) {
       : 'Reach arm and opposite leg out long, not up. Pelvis stays level, like a cup of tea on your low back. Make a fist and squeeze.'),
   ];
 }
+// Mobility warm-up before the Big 3 (McGill): motion, not a stretch.
+const catCamel = () => wtEx('Cat-camel', false, 1, 8, 'On hands and knees, slowly round then gently hollow the back. Move through the comfortable middle only, never to end range. It loosens, it doesn\'t stretch.');
+// Cool-down stretches: hips and legs get the range, the lumbar spine stays neutral throughout.
+function stretches(flare) {
+  const n = flare ? 1 : 2;
+  const list = [
+    holdEx('Standing hip flexor stretch', true, Array(n).fill(1), 30, 'Split stance, back leg straight. Tuck the pelvis under and squeeze the back glute until you feel the front of the hip. Don\'t lean back or arch.'),
+    holdEx('Calf stretch at the wall', true, Array(n).fill(1), 30, 'Back heel down, knee straight, then repeat with the knee slightly bent.'),
+  ];
+  if (flare) return list;
+  return [
+    list[0],
+    holdEx('Hamstring stretch with strap (lying)', true, [1, 1], 30, 'Lie on your back, other leg flat. Raise the straight leg with a strap until you feel the hamstring. Low back stays flat and relaxed on the floor.'),
+    holdEx('Figure-4 glute stretch (lying)', true, [1, 1], 30, 'Ankle across the opposite knee, gently draw the legs in. Stop short of any groin pinch, especially on the left. Skip the left side if it pinches.'),
+    list[1],
+    holdEx('Doorway chest stretch', false, [1, 1], 30, 'Forearm on the door frame at shoulder height, step through gently. Undoes the lead-apron hunch.'),
+    wtEx('Open book (side-lying)', true, 1, 8, 'Lie on your side with knees bent and stacked, and keep them together. Rotate the top arm open through the upper back only. Pause 3 s.'),
+  ];
+}
 function strengthA(phase) {
   const n = { 1: 2, 2: 3, 3: 3 }[phase], c = { 1: 2, 2: 3, 3: 4 }[phase];
   return [
@@ -89,17 +108,23 @@ function tensionWarning() {
 // ----- rendering
 function describe(x) {
   const n = x.sets.length, side = x.perSide ? ', each side' : '';
-  if (x.kind === 'hold') return `${n} sets: ${x.sets.map(t => t.reps).join(', ')} reps × ${x.sets[0].sec} s hold${side}`;
+  if (x.kind === 'hold') return x.sets.every(t => +t.reps === 1) ? `${n} × ${x.sets[0].sec} s hold${side}` : `${n} sets: ${x.sets.map(t => t.reps).join(', ')} reps × ${x.sets[0].sec} s hold${side}`;
   if (x.kind === 'carry') return `${n} × ${x.sets[0].m} m${side}`;
   return `${n} × ${x.sets[0].reps} reps${side}`;
 }
 const exHtml = list => list.map(x => `<div class="pex"><div><b>${esc(x.name)}</b> <span class="hint">${esc(describe(x))}</span></div><div class="hint">${esc(x.cue)}</div></div>`).join('');
+const STRETCH_ONLY = { key: 'S', title: 'Stretch and mobility only', activity: 'Stretching / mobility', minutes: 12, stretchOnly: true, strength: [] };
 function sessionHtml(s) {
+  if (s.stretchOnly) return `<div class="hint" style="margin-top:6px">About 12 minutes, any time after the first hour of the day. Good on rest days, after a long day in the apron, or in the evening.</div>
+    <div class="rgroup">Warm-up</div>${exHtml([catCamel()])}<div class="rgroup">Stretches (30 s holds, breathe slowly)</div>${exHtml(stretches(false))}`;
   const b3 = big3(phase(), !!s.flare);
-  return `<div class="hint" style="margin-top:6px"><b>1. Cardio, ${s.minutes} min.</b> ${esc(s.cardio)}</div>
-    <div class="rgroup">2. McGill Big 3 (descending pyramid: rest 20–30 s between sets)</div>${exHtml(b3)}
-    ${s.strength.length ? `<div class="rgroup">3. Core strength</div>${exHtml(s.strength)}` : ''}`;
+  let n = 1;
+  return `<div class="hint" style="margin-top:6px"><b>${n++}. Cardio, ${s.minutes} min.</b> ${esc(s.cardio)}</div>
+    <div class="rgroup">${n++}. Cat-camel, then McGill Big 3 (descending pyramid, rest 20–30 s between sets)</div>${exHtml([catCamel(), ...b3])}
+    ${s.strength.length ? `<div class="rgroup">${n++}. Core strength</div>${exHtml(s.strength)}` : ''}
+    <div class="rgroup">${n++}. Stretch (cool-down, 30 s holds)</div>${exHtml(stretches(!!s.flare))}`;
 }
+const routine = s => s.stretchOnly ? [catCamel(), ...stretches(false)] : [catCamel(), ...big3(phase(), !!s.flare), ...s.strength, ...stretches(!!s.flare)];
 let shownKey = null;
 function renderPlan() {
   const p = phase(), flare = flareMode();
@@ -107,7 +132,7 @@ function renderPlan() {
   const done = weekDone(), doneKeys = new Set(done.map(e => e.planSession));
   const doneToday = done.find(e => e.date === isoDay(new Date()));
   $('#plan-week').innerHTML = SESSIONS.map(k => `<button type="button" class="dot ${doneKeys.has(k) ? 'done' : ''} ${shownKey === k ? 'sel' : ''}" data-k="${k}">${k}</button>`).join('') +
-    `<span class="hint" style="margin-left:6px">${doneKeys.size}/5 this week${done.some(e => e.planSession === 'F') ? ' · flare sessions logged' : ''}</span>`;
+    `<span class="hint" style="margin-left:6px">${SESSIONS.filter(k => doneKeys.has(k)).length}/5 this week${done.some(e => e.planSession === 'F') ? ' · flare sessions logged' : ''}</span>`;
   $$('#plan-week .dot').forEach(b => b.onclick = () => { shownKey = b.dataset.k; renderPlan(); });
   const warn = tensionWarning();
   $('#plan-warn').innerHTML = warn && !flare ? `<div class="warnbox">${esc(warn)} Consider switching on flare mode for a couple of days.</div>` : '';
@@ -123,8 +148,8 @@ function startSession(s) {
   const r = $('#v-workout');
   resetWorkout(); setSeg(r, 'activity', s.activity);
   $('#w-min').value = s.minutes; $('#w-plan').value = s.key;
-  [...big3(phase(), !!s.flare), ...s.strength].forEach(x => exRow(x, 'targets'));
-  $('#w-notes').value = `Plan session ${s.key}${s.key === 'F' ? '' : `, phase ${phase()}`}`;
+  routine(s).forEach(x => exRow(x, 'targets'));
+  $('#w-notes').value = s.stretchOnly ? 'Stretch routine' : `Plan session ${s.key}${s.key === 'F' ? '' : `, phase ${phase()}`}`;
   syncGym(); $('#save-workout').textContent = `Save session ${s.key}`;
   document.querySelector('#workout-form').scrollIntoView({ behavior: 'smooth' });
   toast('Session loaded. Adjust anything, then save.');
@@ -132,4 +157,8 @@ function startSession(s) {
 $('#plan-phase').onchange = () => { settings.planPhase = $('#plan-phase').value; saveSettings(); renderPlan(); };
 $('#plan-flare').onchange = () => { settings.planFlare = $('#plan-flare').checked; saveSettings(); shownKey = null; renderPlan(); };
 $('#plan-next').onclick = () => { shownKey = null; renderPlan(); };
+$('#plan-stretch').onclick = () => {
+  $('#plan-title').textContent = 'Stretch and mobility only'; $('#plan-body').innerHTML = sessionHtml(STRETCH_ONLY);
+  $('#plan-start').style.display = ''; $('#plan-start').onclick = () => startSession(STRETCH_ONLY);
+};
 renderPlan();

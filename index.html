@@ -316,6 +316,7 @@
       <button type="button" class="primary" id="plan-start" style="flex:2;margin-top:6px">Start this session</button>
       <button type="button" class="ghost" id="plan-next" style="flex:1;margin-top:6px">Show next</button>
     </div>
+    <button type="button" class="ghost" id="plan-stretch" style="width:100%;margin-top:8px">Stretch only (rest days, evenings)</button>
     <details style="margin-top:12px"><summary>How the plan works and the ground rules</summary>
       <div class="hint" style="font-size:14px;color:var(--ink)">
         <p><b>Week:</b> A, B, C, D and E in order, on any 5 days. Cardio every session and the McGill Big 3 every session. Core strength on A and C (not back to back). Tap a letter to see any session.</p>
@@ -323,7 +324,8 @@
         <p><b>Spine:</b> neutral throughout. Brace lightly (about 10%), don't suck in. Pick weights up from a bench or rack, not the floor. Walk tall on the treadmill and don't hang on the rails.</p>
         <p><b>Pain rule:</b> muscle effort is fine. Back pain going up more than 2/10 during, or being worse the next morning, means drop back a step. Fill in "Back next morning" so the History shows what your back tolerates.</p>
         <p><b>Moving up a phase:</b> after 2 weeks in a row with no "Worse" or "Flare" next mornings. Raise one thing at a time (minutes, then incline, then load). If the left hip or right knee aches on incline, lower the incline before cutting the time.</p>
-        <p><b>Avoid:</b> sit-ups and crunches, toe touches, back extensions and supermans, the rowing machine, leg press, deep squats and lunges, and single-leg work with a forward lean. Your pants-and-shoes trigger is exactly that pattern.</p>
+        <p><b>Stretching:</b> stretch the hips, hamstrings, calves and chest, not the low back. The spine stays neutral, because end-range bending sets your back off in both directions. Hold 30 s, breathe, no bouncing. Gentle on the left hip: stop short of a groin pinch.</p>
+        <p><b>Avoid:</b> sit-ups and crunches, toe touches, back extensions and supermans, the rowing machine, leg press, deep squats and lunges, and stretches that bend the low back to end range (knees to chest, seated or standing toe touches, cobra or press-ups, child's pose, lying spinal twists, pigeon), and single-leg work with a forward lean. Your pants-and-shoes trigger is exactly that pattern.</p>
         <p><b>Flare mode:</b> turn it on when the tension phase starts or after a spasm. Use short walks spread through the day plus a gentle Big 3, with no strength work. Turn it off after 2 tension-free days, then resume one phase step lower for a week.</p>
       </div>
     </details>
@@ -336,7 +338,7 @@
     <input type="datetime-local" id="w-when">
 
     <label>Activity</label>
-    <div class="seg" data-f="activity" data-opts="Treadmill (incline),Elliptical,Core / McGill,Gym (strength),Physio exercises,Walk,Hike,Swim,Bike,Run,Row,Yoga / Pilates,Sport,Other"></div>
+    <div class="seg" data-f="activity" data-opts="Treadmill (incline),Elliptical,Core / McGill,Stretching / mobility,Gym (strength),Physio exercises,Walk,Hike,Swim,Bike,Run,Row,Yoga / Pilates,Sport,Other"></div>
     <input type="text" id="w-activity-other" placeholder="Describe activity" style="margin-top:8px">
 
     <label>Duration (minutes)</label>
@@ -843,7 +845,7 @@ const readEx = () => $$('#ex-list .exb').map(box => {
   return { name: $('.nm', box).value.trim(), kind, perSide: $('.ps', box).checked, sets };
 }).filter(x => x.name);
 $('#ex-all').onclick = () => $$('#ex-list .setrow:not(.done) .ok').forEach(b => b.click());
-const gymLike = a => ['Gym (strength)','Core / McGill','Physio exercises'].includes(a);
+const gymLike = a => ['Gym (strength)','Core / McGill','Physio exercises','Stretching / mobility'].includes(a);
 function syncGym(){ $('#gym-block').style.display = gymLike(getSeg($('#v-workout'),'activity')) || $$('#ex-list .exb').length ? '' : 'none';
   $('#ex-all').style.display = $$('#ex-list .exb').length > 1 ? '' : 'none'; }
 $$('#v-workout .seg[data-f="activity"] button').forEach(b => b.addEventListener('click', () => { if (gymLike(b.dataset.val) && !$$('#ex-list .exb').length) exRow(); syncGym(); }));
