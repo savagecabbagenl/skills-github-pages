@@ -3,39 +3,47 @@
 // with left hip OA and right patellofemoral OA. Neutral spine, endurance before strength, cardio every session.
 // Uses globals from index.html / food.js: $, $$, esc, entries, settings, saveSettings, toast, setSeg, exRow, syncGym, show, nowLocal.
 
-const BIG3 = {
-  1: [
-    { name: 'McGill curl-up', sets: '1', reps: '5-3-1 × 10 s', cue: 'One knee bent, hands under the low back arch. Brace, lift head and shoulders a few cm as one unit. No chin tuck, no flattening the back. Switch the bent leg halfway.' },
-    { name: 'Side bridge (from knees)', sets: '1/side', reps: '5-3-1 × 10 s', cue: 'Elbow under shoulder, knees bent, hips forward so knee-hip-shoulder are in a line. Breathe while holding.' },
-    { name: 'Bird dog', sets: '1/side', reps: '5-3-1 × 10 s', cue: 'Reach arm and opposite leg out long, not up. Hips and back stay level, like a cup of tea on your low back. Make a fist and squeeze.' },
-  ],
-  2: [
-    { name: 'McGill curl-up', sets: '1', reps: '6-4-2 × 10 s', cue: 'Same as before. Lift elbows off the floor slightly to make it harder.' },
-    { name: 'Side bridge (from feet)', sets: '1/side', reps: '6-4-2 × 10 s', cue: 'Top foot in front of bottom foot. If the hip complains, go back to knees.' },
-    { name: 'Bird dog', sets: '1/side', reps: '6-4-2 × 10 s', cue: 'Add a small square sweep with hand and foot at the end of each hold.' },
-  ],
-  3: [
-    { name: 'McGill curl-up', sets: '1', reps: '8-6-4 × 10 s', cue: 'Elbows up, add a deep breath in and out at the top of each hold.' },
-    { name: 'Side bridge (from feet)', sets: '1/side', reps: '8-6-4 × 10 s', cue: 'Option: roll from one side to the other through a front plank, moving shoulders and hips together.' },
-    { name: 'Bird dog', sets: '1/side', reps: '8-6-4 × 10 s', cue: 'Keep the sweep. Speed never matters, the level pelvis does.' },
-  ],
-};
+// Builders. Each returns {name, kind, perSide, sets:[...], cue}.
+const PYR = { 1: [5, 3, 1], 2: [6, 4, 2], 3: [8, 6, 4] };
+const holdEx = (name, perSide, reps, sec, cue) => ({ name, kind: 'hold', perSide, sets: reps.map(r => ({ reps: r, sec })), cue });
+const wtEx = (name, perSide, n, reps, cue) => ({ name, kind: 'wt', perSide, sets: Array.from({ length: n }, () => ({ reps, kg: '' })), cue });
+const carryEx = (name, perSide, n, m, cue) => ({ name, kind: 'carry', perSide, sets: Array.from({ length: n }, () => ({ m, kg: '' })), cue });
 
-const STRENGTH = {
-  A: [ // anti-rotation / carry / hinge
-    { name: 'Pallof press (band or cable)', sets: { 1: 2, 2: 3, 3: 3 }, reps: '10/side', cue: 'Stand side-on to the anchor, press straight out and hold 2 s. Don\'t let the trunk rotate.' },
-    { name: 'Suitcase carry (one hand)', sets: { 1: 2, 2: 3, 3: 4 }, reps: '30 m/side', cue: 'Walk tall, don\'t lean. Pick the weight up from a bench or rack, never from the floor.' },
-    { name: 'Glute bridge', sets: { 1: 2, 2: 3, 3: 3 }, reps: '10 × 3 s', cue: 'Brace first, then drive hips up only to a straight line. Don\'t arch at the top.' },
-    { name: 'Hip hinge drill (dowel on back)', sets: { 1: 2, 2: 2, 3: 2 }, reps: '10', cue: 'Dowel touches head, upper back and sacrum the whole time. Practise for putting on shoes and socks.' },
-  ],
-  B: [ // legs / upper back / anti-extension
-    { name: 'Sit-to-stand to a high box', sets: { 1: 2, 2: 3, 3: 3 }, reps: '8', cue: 'Box at knee height or higher. Hinge to sit, stand without rocking forward. Hold a dumbbell at the chest later.' },
-    { name: 'Standing cable/band row', sets: { 1: 2, 2: 3, 3: 3 }, reps: '12', cue: 'Upright, split stance, no forward lean or twist. Upper-back endurance for the lead apron.' },
-    { name: 'Front plank (knees, then feet)', sets: { 1: 1, 2: 1, 3: 1 }, reps: '5-3-1 × 10 s', cue: 'Squeeze glutes and fists. Stop before the back sags.' },
-    { name: 'Farmer carry (both hands)', sets: { 1: 2, 2: 3, 3: 4 }, reps: '30 m', cue: 'Heavy enough to feel it in the trunk. Lift from a bench, not the floor.' },
-  ],
-};
-const STRENGTH_P3_EXTRA = { name: 'Stir the pot (Swiss ball)', sets: { 3: 2 }, reps: '5 circles each way', cue: 'Forearms on the ball, plank position, small circles. Only if the plank is solid.' };
+function big3(phase, flare) {
+  const r = flare ? [3, 2, 1] : PYR[phase];
+  const fromFeet = !flare && phase >= 2;
+  return [
+    holdEx('McGill curl-up', false, r, 10, phase >= 2 && !flare
+      ? 'One knee bent, hands under the low back arch, elbows just off the floor. Lift head and shoulders a few cm as one unit. Switch the bent leg halfway.'
+      : 'One knee bent, hands under the low back arch. Brace, lift head and shoulders a few cm as one unit. No chin tuck, no flattening the back. Switch the bent leg halfway.'),
+    holdEx(fromFeet ? 'Side bridge (from feet)' : 'Side bridge (from knees)', true, r, 10, fromFeet
+      ? 'Top foot in front of bottom foot, hips forward. If the left hip complains, go back to knees.'
+      : 'Elbow under shoulder, knees bent, hips pushed forward so knee, hip and shoulder line up. Breathe while holding.'),
+    holdEx('Bird dog', true, r, 10, flare
+      ? 'Arm-only or leg-only is fine if the full version is too much.'
+      : 'Reach arm and opposite leg out long, not up. Pelvis stays level, like a cup of tea on your low back. Make a fist and squeeze.'),
+  ];
+}
+function strengthA(phase) {
+  const n = { 1: 2, 2: 3, 3: 3 }[phase], c = { 1: 2, 2: 3, 3: 4 }[phase];
+  return [
+    wtEx('Pallof press', true, n, 10, 'Band or cable. Stand side-on to the anchor, press straight out and hold 2 s. Don\'t let the trunk rotate. kg = cable stack, or leave blank for a band.'),
+    carryEx('Suitcase carry', true, c, 30, 'One dumbbell or kettlebell. Walk tall, don\'t lean. Pick it up from a bench or rack, never the floor.'),
+    wtEx('Glute bridge', false, n, 10, 'Brace first, then drive the hips up only to a straight line and hold 3 s. Don\'t arch at the top.'),
+    wtEx('Hip hinge drill (dowel)', false, 2, 10, 'Dowel touches head, upper back and sacrum the whole time. Practice for shoes and socks.'),
+  ];
+}
+function strengthB(phase) {
+  const n = { 1: 2, 2: 3, 3: 3 }[phase], c = { 1: 2, 2: 3, 3: 4 }[phase];
+  const list = [
+    wtEx('Sit-to-stand to high box', false, n, 8, 'Box at knee height or higher. Hinge to sit, stand without rocking forward. Hold a dumbbell at the chest when it gets easy.'),
+    wtEx('Standing cable row', false, n, 12, 'Upright, split stance, no forward lean or twist. Upper-back endurance for the lead apron.'),
+    holdEx(phase >= 2 ? 'Front plank' : 'Front plank (from knees)', false, PYR[phase], 10, 'Squeeze glutes and fists. Stop before the back sags.'),
+    carryEx('Farmer carry', false, c, 30, 'A weight in each hand, heavy enough to feel it in the trunk. Lift from a bench, not the floor.'),
+  ];
+  if (phase === 3) list.push(wtEx('Stir the pot (Swiss ball)', false, 2, 5, 'Forearms on the ball, plank position, 5 small circles each way. Only if the plank is solid.'));
+  return list;
+}
 
 // Cardio by phase: [minutes, treadmill speed/incline text, elliptical text]
 const CARDIO = {
@@ -47,7 +55,7 @@ const CARDIO = {
 const SESSIONS = ['A', 'B', 'C', 'D', 'E'];
 function sessionDef(key, phase) {
   const c = CARDIO[phase];
-  const strength = (set) => STRENGTH[set].concat(phase === 3 && set === 'B' ? [STRENGTH_P3_EXTRA] : []).map(x => ({ ...x, sets: String(x.sets[phase] ?? x.sets[3]) }));
+  const strength = (set) => set === 'A' ? strengthA(phase) : strengthB(phase);
   switch (key) {
     case 'A': return { key, title: 'Treadmill hill walk + Big 3 + core strength A', activity: 'Treadmill (incline)', minutes: c.tm, cardio: c.tmText, strength: strength('A') };
     case 'B': return { key, title: 'Elliptical + Big 3', activity: 'Elliptical', minutes: c.el, cardio: c.elText, strength: [] };
@@ -58,11 +66,7 @@ function sessionDef(key, phase) {
 }
 const FLARE = { key: 'F', title: 'Flare / tension-phase session', activity: 'Walk', minutes: 10,
   cardio: 'Walk 10 min, flat or 1–2% incline, easy pace, arms swinging. Repeat 2–3 times through the day rather than one long walk.',
-  big3: [
-    { name: 'McGill curl-up', sets: '1', reps: '3-2-1 × 10 s', cue: 'Only if it doesn\'t increase pain. Small lift.' },
-    { name: 'Side bridge (from knees)', sets: '1/side', reps: '3-2-1 × 10 s', cue: 'Knees only.' },
-    { name: 'Bird dog', sets: '1/side', reps: '3-2-1 × 10 s', cue: 'Can do arm-only or leg-only if full is too much.' },
-  ], strength: [] };
+  flare: true, strength: [] };
 
 // ----- state
 const phase = () => +(settings.planPhase || 1);
@@ -83,11 +87,17 @@ function tensionWarning() {
 }
 
 // ----- rendering
-const exHtml = list => list.map(x => `<div class="pex"><div><b>${esc(x.name)}</b> <span class="hint">${esc(x.sets)} × ${esc(x.reps)}</span></div><div class="hint">${esc(x.cue)}</div></div>`).join('');
+function describe(x) {
+  const n = x.sets.length, side = x.perSide ? ', each side' : '';
+  if (x.kind === 'hold') return `${n} sets: ${x.sets.map(t => t.reps).join(', ')} reps × ${x.sets[0].sec} s hold${side}`;
+  if (x.kind === 'carry') return `${n} × ${x.sets[0].m} m${side}`;
+  return `${n} × ${x.sets[0].reps} reps${side}`;
+}
+const exHtml = list => list.map(x => `<div class="pex"><div><b>${esc(x.name)}</b> <span class="hint">${esc(describe(x))}</span></div><div class="hint">${esc(x.cue)}</div></div>`).join('');
 function sessionHtml(s) {
-  const big3 = s.big3 || BIG3[phase()];
+  const b3 = big3(phase(), !!s.flare);
   return `<div class="hint" style="margin-top:6px"><b>1. Cardio, ${s.minutes} min.</b> ${esc(s.cardio)}</div>
-    <div class="rgroup">2. McGill Big 3 (descending pyramid, rest 20–30 s between)</div>${exHtml(big3)}
+    <div class="rgroup">2. McGill Big 3 (descending pyramid: rest 20–30 s between sets)</div>${exHtml(b3)}
     ${s.strength.length ? `<div class="rgroup">3. Core strength</div>${exHtml(s.strength)}` : ''}`;
 }
 let shownKey = null;
@@ -113,7 +123,7 @@ function startSession(s) {
   const r = $('#v-workout');
   resetWorkout(); setSeg(r, 'activity', s.activity);
   $('#w-min').value = s.minutes; $('#w-plan').value = s.key;
-  [...(s.big3 || BIG3[phase()]), ...s.strength].forEach(x => exRow({ name: x.name, sets: x.sets.replace('/side', ''), reps: x.reps }));
+  [...big3(phase(), !!s.flare), ...s.strength].forEach(x => exRow(x, 'targets'));
   $('#w-notes').value = `Plan session ${s.key}${s.key === 'F' ? '' : `, phase ${phase()}`}`;
   syncGym(); $('#save-workout').textContent = `Save session ${s.key}`;
   document.querySelector('#workout-form').scrollIntoView({ behavior: 'smooth' });

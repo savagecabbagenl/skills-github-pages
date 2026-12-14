@@ -80,10 +80,24 @@
   .legend { display:flex; gap:10px; font-size:12px; color:var(--muted); margin-top:6px; flex-wrap:wrap; align-items:center; }
   .legend span { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:3px; }
   .spark { width:100%; height:70px; }
-  .ex { display:grid; grid-template-columns: minmax(0,1fr) 44px 44px 54px 24px; gap:6px; align-items:center; margin-top:6px; }
-  .ex input { padding:8px 6px; font-size:16px; width:100%; min-width:0; }
-  .ex .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0; }
-  .exhead { font-size:11px; color:var(--muted); }
+  .exb { border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:10px; }
+  .exb-h { display:grid; grid-template-columns:minmax(0,1fr) 28px; gap:6px; align-items:center; }
+  .exb .nm { font-weight:600; }
+  .exb input::placeholder { color:#a0a6ad; }
+  .exb .opts select { width:auto; flex:1; }
+  .exb input, .exb select { padding:8px 6px; font-size:16px; width:100%; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  .exb .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0; }
+  .exb .opts { display:flex; gap:12px; align-items:center; margin-top:6px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
+  .exb .opts label { margin:0; display:flex; gap:4px; align-items:center; font-size:13px; }
+  .exb .opts input { width:auto; }
+  .setrow { display:grid; grid-template-columns:26px 1fr 1fr 40px 26px; gap:6px; align-items:center; margin-top:6px; }
+  .setrow .n { font-size:13px; color:var(--muted); text-align:center; }
+  .setrow .ok { height:36px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--muted); font-size:17px; padding:0; }
+  .setrow.done .ok { background:hsl(120,55%,40%); border-color:hsl(120,55%,40%); color:#fff; }
+  .setrow.done input { border-color:hsl(120,55%,40%); }
+  .sethead { display:grid; grid-template-columns:26px 1fr 1fr 40px 26px; gap:6px; font-size:11px; color:var(--muted); margin-top:8px; text-align:center; }
+  .exb .last { font-size:12px; color:var(--muted); margin-top:4px; }
+  .exb .cue { font-size:12px; color:var(--muted); margin-top:4px; }
   .tag.wo { background:#2e7d32; color:#fff; border-color:#2e7d32; }
   .bar { height:8px; border-radius:99px; background:var(--bg); margin-top:10px; overflow:hidden; } .bar div { height:100%; }
   .meal { border-top:1px solid var(--line); padding:10px 0; } .meal:first-child { border-top:0; }
@@ -344,9 +358,10 @@
     <div class="seg" data-f="backNext" data-dir="down" data-opts="Better,Same,Worse,Flare"></div>
 
     <div id="gym-block">
-      <label>Exercises (sets × reps × kg)</label>
-      <div class="ex exhead"><span>Exercise</span><span>Sets</span><span>Reps</span><span>kg</span><span></span></div>
+      <label>Exercises: log each set</label>
+      <div class="hint">Grey numbers are the target (or what you did last time). Tap ✓ if you did exactly that, or type what you actually did.</div>
       <div id="ex-list"></div>
+      <button type="button" class="ghost" id="ex-all" style="width:100%;margin-top:8px">✓ Mark every set done as planned</button>
       <datalist id="ex-names"></datalist>
       <div class="row">
         <button type="button" class="ghost" id="ex-add">+ Add exercise</button>
@@ -746,21 +761,98 @@ $('#save-episode').onclick = () => {
 };
 // ---------- Workouts ----------
 const WO_SEGS = ['activity','rpe','backDuring','backNext'];
-const exRow = (x={}) => {
-  const d = document.createElement('div'); d.className='ex';
-  d.innerHTML = `<input list="ex-names" placeholder="e.g. Goblet squat" value="${esc(x.name||'')}"><input inputmode="numeric" value="${esc(x.sets||'')}"><input inputmode="numeric" value="${esc(x.reps||'')}"><input inputmode="decimal" value="${esc(x.kg||'')}"><button type="button" class="x">×</button>`;
-  $('.x', d).onclick = () => d.remove(); $('#ex-list').appendChild(d);
-};
-const readEx = () => $$('#ex-list .ex').map(d => { const [n,se,r,k] = $$('input', d).map(i=>i.value.trim()); return {name:n, sets:se, reps:r, kg:k}; }).filter(x=>x.name);
+// Exercise kinds: wt = reps × kg, hold = reps × seconds held, carry = metres × kg
+const KINDS = { wt:{a:'reps',b:'kg',la:'Reps',lb:'kg',label:'Reps × kg'}, hold:{a:'reps',b:'sec',la:'Reps',lb:'Hold (s)',label:'Reps × hold'}, carry:{a:'m',b:'kg',la:'Metres',lb:'kg',label:'Distance × kg'} };
+// Older entries stored {name, sets:'3', reps:'10', kg:'16'}; turn them into a list of sets.
+function normEx(x){
+  if (Array.isArray(x.sets)) return { kind:'wt', perSide:false, ...x };
+  const n = Math.max(1, parseInt(x.sets) || 1);
+  return { name:x.name, kind:'wt', perSide:false, sets: Array.from({length:n}, () => ({ reps:x.reps||'', kg:x.kg||'' })) };
+}
+function fmtSets(x){
+  x = normEx(x); const k = KINDS[x.kind] || KINDS.wt; const ss = (x.sets||[]).filter(t => t[k.a] !== '' && t[k.a] != null || t[k.b] !== '' && t[k.b] != null);
+  if (!ss.length) return 'not done';
+  const side = x.perSide ? ' each side' : '';
+  if (x.kind === 'hold') {
+    const secs = new Set(ss.map(t => t.sec));
+    return secs.size === 1 && [...secs][0] ? `${ss.map(t => t.reps || '?').join(', ')} reps × ${[...secs][0]} s${side}` : ss.map(t => `${t.reps||'?'}×${t.sec||'?'}s`).join(', ') + side;
+  }
+  if (x.kind === 'carry') return ss.map(t => `${t.m||'?'} m${t.kg ? ` @${t.kg} kg` : ''}`).join(', ') + side;
+  const anyKg = ss.some(t => t.kg);
+  return ss.map(t => `${t.reps||'?'}${anyKg ? `×${t.kg||0}` : ''}`).join(', ') + (anyKg ? ' kg' : ' reps') + side;
+}
+function lastTime(name){
+  const n = (name||'').trim().toLowerCase(); if (!n) return null;
+  for (const e of [...entries].reverse()) {
+    if (e.type !== 'workout' || e.id === editingId) continue;
+    const x = (e.exercises||[]).map(normEx).find(y => y.name.trim().toLowerCase() === n && (y.sets||[]).length);
+    if (x) return { date:e.date, x };
+  }
+  return null;
+}
+function setRow(box, kind, val = {}, tgt = {}){
+  const k = KINDS[kind]; const r = document.createElement('div'); r.className = 'setrow';
+  r.innerHTML = `<span class="n"></span><input inputmode="decimal" class="a"><input inputmode="decimal" class="b"><button type="button" class="ok">✓</button><button type="button" class="x">×</button>`;
+  const ia = $('.a', r), ib = $('.b', r);
+  ia.value = val[k.a] ?? ''; ib.value = val[k.b] ?? ''; ia.placeholder = tgt[k.a] ?? ''; ib.placeholder = tgt[k.b] ?? '';
+  const mark = () => r.classList.toggle('done', !!(ia.value || ib.value));
+  ia.oninput = ib.oninput = mark;
+  $('.ok', r).onclick = () => {
+    if (r.classList.contains('done')) { ia.value = ''; ib.value = ''; }
+    else { if (!ia.value) ia.value = ia.placeholder; if (!ib.value) ib.value = ib.placeholder; if (!ia.value && !ib.value) ia.value = '1'; }
+    mark();
+  };
+  $('.x', r).onclick = () => { r.remove(); numberSets(box); };
+  $('.sets', box).appendChild(r); mark(); numberSets(box);
+}
+function numberSets(box){ $$('.setrow .n', box).forEach((n, i) => n.textContent = i + 1); }
+function paintHead(box){ const k = KINDS[box.dataset.kind]; $('.sethead', box).innerHTML = `<span>Set</span><span>${k.la}</span><span>${k.lb}</span><span>Done</span><span></span>`; }
+function showLast(box){
+  const l = lastTime($('.nm', box).value);
+  $('.last', box).textContent = l ? `Last time (${l.date}): ${fmtSets(l.x)}` : '';
+  return l;
+}
+// x: {name, kind, perSide, sets:[{reps,kg,sec,m}], cue}. mode 'values' = sets are what was done (editing); 'targets' = sets are the plan.
+function exRow(x = {}, mode = 'values'){
+  x = normEx({ name:'', ...x, sets: x.sets ?? [] });
+  const box = document.createElement('div'); box.className = 'exb'; box.dataset.kind = x.kind || 'wt';
+  box.innerHTML = `<div class="exb-h"><input class="nm" list="ex-names" placeholder="Exercise, e.g. Goblet squat"><button type="button" class="x">×</button></div>
+    <div class="opts"><select class="kd">${Object.entries(KINDS).map(([k,v]) => `<option value="${k}">${v.label}</option>`).join('')}</select><label><input type="checkbox" class="ps"> each side</label></div>
+    ${x.cue ? `<div class="cue">${esc(x.cue)}</div>` : ''}<div class="last"></div>
+    <div class="sethead"></div><div class="sets"></div>
+    <div class="row"><button type="button" class="ghost addset" style="flex:1">+ Set</button><button type="button" class="ghost allset" style="flex:1">✓ All as planned</button></div>`;
+  $('.nm', box).value = x.name || ''; $('.kd', box).value = box.dataset.kind; $('.ps', box).checked = !!x.perSide;
+  $('#ex-list').appendChild(box); paintHead(box);
+  let sets = x.sets || [];
+  const l = showLast(box);
+  if (!sets.length) { const prev = l?.x.sets?.length ? l.x.sets : [{}, {}, {}]; mode = 'targets'; sets = prev; if (l) { box.dataset.kind = l.x.kind; $('.kd', box).value = l.x.kind; $('.ps', box).checked = !!l.x.perSide; paintHead(box); } }
+  if (mode === 'targets' && l && l.x.kind === box.dataset.kind && x.sets?.length) sets = sets.map((t, i) => ({ ...t, kg: t.kg || l.x.sets[i]?.kg || l.x.sets[l.x.sets.length - 1]?.kg || '' }));
+  sets.forEach(t => mode === 'values' ? setRow(box, box.dataset.kind, t, t) : setRow(box, box.dataset.kind, {}, t));
+  $('.x', box).onclick = () => { box.remove(); syncGym(); };
+  $('.kd', box).onchange = () => { box.dataset.kind = $('.kd', box).value; paintHead(box); };
+  $('.nm', box).onchange = () => showLast(box);
+  $('.addset', box).onclick = () => { const rows = $$('.setrow', box), lr = rows[rows.length - 1];
+    const k = KINDS[box.dataset.kind]; const t = lr ? { [k.a]: $('.a', lr).value || $('.a', lr).placeholder, [k.b]: $('.b', lr).value || $('.b', lr).placeholder } : {};
+    setRow(box, box.dataset.kind, {}, t); };
+  $('.allset', box).onclick = () => $$('.setrow:not(.done) .ok', box).forEach(b => b.click());
+  return box;
+}
+const readEx = () => $$('#ex-list .exb').map(box => {
+  const kind = box.dataset.kind, k = KINDS[kind];
+  const sets = $$('.setrow', box).map(r => ({ [k.a]: $('.a', r).value.trim(), [k.b]: $('.b', r).value.trim() })).filter(t => t[k.a] || t[k.b]);
+  return { name: $('.nm', box).value.trim(), kind, perSide: $('.ps', box).checked, sets };
+}).filter(x => x.name);
+$('#ex-all').onclick = () => $$('#ex-list .setrow:not(.done) .ok').forEach(b => b.click());
 const gymLike = a => ['Gym (strength)','Core / McGill','Physio exercises'].includes(a);
-function syncGym(){ $('#gym-block').style.display = gymLike(getSeg($('#v-workout'),'activity')) || $$('#ex-list .ex').length ? '' : 'none'; }
-$$('#v-workout .seg[data-f="activity"] button').forEach(b => b.addEventListener('click', () => { if (gymLike(b.dataset.val) && !$$('#ex-list .ex').length) exRow(); syncGym(); }));
-$('#ex-add').onclick = () => exRow();
+function syncGym(){ $('#gym-block').style.display = gymLike(getSeg($('#v-workout'),'activity')) || $$('#ex-list .exb').length ? '' : 'none';
+  $('#ex-all').style.display = $$('#ex-list .exb').length > 1 ? '' : 'none'; }
+$$('#v-workout .seg[data-f="activity"] button').forEach(b => b.addEventListener('click', () => { if (gymLike(b.dataset.val) && !$$('#ex-list .exb').length) exRow(); syncGym(); }));
+$('#ex-add').onclick = () => { exRow(); syncGym(); };
 $('#ex-repeat').onclick = () => {
   const a = getSeg($('#v-workout'),'activity');
   const last = [...entries].reverse().find(e => e.type==='workout' && e.id!==editingId && e.exercises?.length && (!a || e.activity===a));
   if (!last) return toast('No earlier session with exercises');
-  $('#ex-list').innerHTML=''; last.exercises.forEach(exRow); if(!a) setSeg($('#v-workout'),'activity',last.activity); syncGym(); toast(`Copied ${last.date}`);
+  $('#ex-list').innerHTML=''; last.exercises.forEach(x => exRow(normEx(x), 'targets')); if(!a) setSeg($('#v-workout'),'activity',last.activity); syncGym(); toast(`Copied ${last.date}`);
 };
 function refreshExNames(){ const names = new Set(); entries.forEach(e => (e.exercises||[]).forEach(x => names.add(x.name)));
   $('#ex-names').innerHTML = [...names].sort().map(n=>`<option value="${esc(n)}">`).join(''); }
@@ -840,7 +932,7 @@ function edit(id){
     sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); updateWeekly(); $('#save-daily').textContent='Update entry'; }
   else if (e.type==='workout'){ const r=$('#v-workout'); show('workout'); $('#w-when').value=e.when; $('#w-activity-other').value=e.activityOther||'';
     $('#w-min').value=e.minutes??''; $('#w-km').value=e.km??''; $('#w-kcal').value=e.kcal??''; $('#w-notes').value=e.notes||'';
-    WO_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#w-plan').value=e.planSession||''; $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(exRow); syncGym(); $('#save-workout').textContent='Update workout'; }
+    WO_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#w-plan').value=e.planSession||''; $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(x => exRow(normEx(x), 'values')); syncGym(); $('#save-workout').textContent='Update workout'; }
   else if (e.type==='healthday'){ return toast('Health imports can be re-imported or deleted, not edited'); }
   else { const r=$('#v-episode'); show('episode'); $('#e-when').value=e.when; $('#e-trigger-other').value=e.triggerOther||''; $('#e-days').value=e.recoveryDays||'';
     $('#e-notes').value=e.notes||''; EP_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-episode').textContent='Update episode'; }
@@ -889,7 +981,7 @@ function render(){
       e.celecoxib && `celecoxib ${e.celecoxib}`, e.joints?.length && e.joints.join(', ') ].filter(Boolean).join(' · ');
     else if (e.type==='workout') body = [ e.activity && e.activity!=='Other' ? e.activity : e.activityOther, e.minutes!=='' && e.minutes!=null && `${e.minutes} min`,
       e.km && `${e.km} km`, e.kcal && `${e.kcal} kcal`, e.rpe && `RPE ${e.rpe}`, e.backDuring && `back ${e.backDuring.toLowerCase()}`, e.backNext && `next AM ${e.backNext.toLowerCase()}`,
-      e.exercises?.length && e.exercises.map(x=>`${x.name} ${[x.sets,x.reps].filter(Boolean).join('×')}${x.kg?` @${x.kg}kg`:''}`).join(', '),
+      e.exercises?.length && e.exercises.filter(x=>fmtSets(x)!=='not done').map(x=>`${x.name}: ${fmtSets(x)}`).join(' · '),
       e.source==='health' && 'from Health', e.planSession && `plan ${e.planSession}` ].filter(Boolean).join(' · ');
     else if (e.type==='healthday') body = healthChips(e).join(' · ');
     else if (e.type==='weight') body = `${e.kg} kg`;
@@ -946,7 +1038,7 @@ $('#exp-csv').onclick = () => {
   const cols = ['type','date','when',...DAILY_SEGS,'phq2Score','gad2Score','sleepHours','moodNote','skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
     'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','savedAt'];
   const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
-    if (c==='exercises') v = (v||[]).map(x=>`${x.name} ${x.sets}x${x.reps}@${x.kg}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
+    if (c==='exercises') v = (v||[]).map(x=>`${x.name}: ${fmtSets(x)}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
   shareOrDownload(`healthlog-${today()}.csv`, csv, 'text/csv');
 };
