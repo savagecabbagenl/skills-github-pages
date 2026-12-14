@@ -32,6 +32,7 @@ function stretches(flare) {
   const list = [
     holdEx('Standing hip flexor stretch', true, Array(n).fill(1), 30, 'Split stance, back leg straight. Tuck the pelvis under and squeeze the back glute until you feel the front of the hip. Don\'t lean back or arch.'),
     holdEx('Calf stretch at the wall', true, Array(n).fill(1), 30, 'Back heel down, knee straight, then repeat with the knee slightly bent.'),
+    holdEx('Knees to chest (lying)', false, Array(n).fill(1), 30, 'On your back, hug both knees in gently with hands behind the thighs. Not first thing in the morning.'),
   ];
   if (flare) return list;
   return [
@@ -39,6 +40,7 @@ function stretches(flare) {
     holdEx('Hamstring stretch with strap (lying)', true, [1, 1], 30, 'Lie on your back, other leg flat. Raise the straight leg with a strap until you feel the hamstring. Low back stays flat and relaxed on the floor.'),
     holdEx('Figure-4 glute stretch (lying)', true, [1, 1], 30, 'Ankle across the opposite knee, gently draw the legs in. Stop short of any groin pinch, especially on the left. Skip the left side if it pinches.'),
     list[1],
+    list[2],
     holdEx('Doorway chest stretch', false, [1, 1], 30, 'Forearm on the door frame at shoulder height, step through gently. Undoes the lead-apron hunch.'),
     wtEx('Open book (side-lying)', true, 1, 8, 'Lie on your side with knees bent and stacked, and keep them together. Rotate the top arm open through the upper back only. Pause 3 s.'),
   ];
