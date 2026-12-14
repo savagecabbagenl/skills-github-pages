@@ -8,4 +8,6 @@ A personal health logger that runs as one static page (installable to the iPhone
 - Food: calorie and macro log by meal, search via USDA FoodData Central (generic foods) and Open Food Facts (packaged foods), barcode scanning with the camera (bundled ZXing, Apache-2.0, in vendor/), custom foods, goals. Only search words or barcodes are sent to those services.
 - Spasm episodes, history, 60-day trends and most frequent spots.
 
+Optional sync (sync.js): data is encrypted on the device with a passphrase (PBKDF2-SHA256 + AES-256-GCM) and stored as one file in a private Dropbox app folder; Dropbox only sees ciphertext.
+
 All entries are stored in the browser's localStorage on the device (key `backlog.v1`, kept from the original Back Log so older entries carry over). Nothing is sent anywhere, and this repository holds no personal data. Use Export CSV or Backup (JSON) to keep copies.

@@ -540,6 +540,34 @@
     <h2>Entries</h2>
     <div id="list"></div>
   </div>
+  <div class="card" id="sync-card">
+    <h2>Sync between devices (Dropbox, encrypted)</h2>
+    <div id="sy-on" style="display:none">
+      <div class="hint" id="sy-status"></div>
+      <div class="row"><button type="button" class="ghost" id="sy-now" style="flex:1">Sync now</button><button type="button" class="ghost danger" id="sy-disconnect" style="flex:1">Disconnect this device</button></div>
+      <div class="hint" style="margin-top:6px">Syncs when you open the app, a few seconds after each change, and when you switch away.</div>
+    </div>
+    <div id="sy-off">
+      <div class="hint">Your log is encrypted on this device with your passphrase and stored in a private app folder in your Dropbox. Dropbox can't read it.</div>
+      <details style="margin-top:8px"><summary>First time only: create your Dropbox app (5 min, on a computer)</summary>
+        <ol class="hint" style="font-size:14px;padding-left:20px;color:var(--ink)">
+          <li>Go to <b>dropbox.com/developers/apps</b> and tap <b>Create app</b>.</li>
+          <li>Choose <b>Scoped access</b>, then <b>App folder</b>. Name it anything unique, e.g. <i>HealthLog-PB</i>.</li>
+          <li>On the <b>Permissions</b> tab tick <b>files.content.write</b> and <b>files.content.read</b>, then <b>Submit</b>.</li>
+          <li>On the <b>Settings</b> tab copy the <b>App key</b>. You don't need the secret or a redirect URI.</li>
+        </ol>
+      </details>
+      <label>Dropbox app key</label><input type="text" id="sy-appkey" autocapitalize="off" autocomplete="off" placeholder="e.g. a1b2c3d4e5f6g7h">
+      <button type="button" class="primary" id="sy-connect">1. Connect Dropbox</button>
+      <div id="sy-step2" style="display:none">
+        <div class="hint" style="margin-top:8px">Dropbox opened in a new tab. Tap Allow, copy the code it shows, and come back here.</div>
+        <label id="sy-code-label">Code from Dropbox</label><input type="text" id="sy-code" autocapitalize="off" autocomplete="off">
+        <label>Sync passphrase (same on every device)</label><input type="password" id="sy-pass" autocomplete="new-password" placeholder="at least 8 characters">
+        <div class="hint">If you forget it, the Dropbox copy can't be opened. Your data on each device is unaffected.</div>
+        <button type="button" class="primary" id="sy-finish">2. Finish and sync</button>
+      </div>
+    </div>
+  </div>
   <div class="card">
     <h2>Backup and export</h2>
     <div class="row">
@@ -570,7 +598,7 @@
 <script>
 const KEY = 'backlog.v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
-const store = (a) => localStorage.setItem(KEY, JSON.stringify(a));
+const store = (a, quiet) => { localStorage.setItem(KEY, JSON.stringify(a)); if (!quiet && window.afterSave) window.afterSave(); };
 let entries = load();
 let editingId = null;
 
@@ -1098,5 +1126,6 @@ resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); render();
 <script src="catalog.js"></script>
 <script src="food.js"></script>
 <script src="plan.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>

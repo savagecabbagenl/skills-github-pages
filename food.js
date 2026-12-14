@@ -7,8 +7,8 @@ const FOODLIB_KEY = 'healthlog.foods';
 const SETTINGS_KEY = 'healthlog.settings';
 let foodLib = (() => { try { return JSON.parse(localStorage.getItem(FOODLIB_KEY)) || {}; } catch { return {}; } })();
 let settings = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; } })();
-const saveLib = () => localStorage.setItem(FOODLIB_KEY, JSON.stringify(foodLib));
-const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+const saveLib = () => { localStorage.setItem(FOODLIB_KEY, JSON.stringify(foodLib)); if (window.afterSave) window.afterSave(); };
+const saveSettings = () => { settings._ts = Date.now(); localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); if (window.afterSave) window.afterSave(); };
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 const r0 = n => Math.round(n || 0), r1 = n => Math.round((n || 0) * 10) / 10;
 let foodDate = today();
@@ -172,7 +172,7 @@ function libRecent() {
 const isFav = f => !!foodLib[f.id]?.fav;
 const starBtn = (f, i) => `<button type="button" class="star ${isFav(f) ? 'on' : ''}" data-star="${i}" aria-label="Favourite">${isFav(f) ? '★' : '☆'}</button>`;
 function toggleFav(f) {
-  foodLib[f.id] = { ...(foodLib[f.id] || f), fav: !isFav(f) }; saveLib();
+  foodLib[f.id] = { ...(foodLib[f.id] || f), fav: !isFav(f), _ts: Date.now() }; saveLib();
   toast(foodLib[f.id].fav ? `★ ${f.name} added to favourites` : `Removed from favourites`);
 }
 function resultRow(f, i) {
@@ -278,7 +278,7 @@ function portionCalc() {
 function closePortion() { $('#portion').classList.remove('on'); $('#portion-bg').classList.remove('on'); }
 function addPortion() {
   const r = portionCalc(); if (!r.grams) return toast('Enter an amount');
-  const f = portionFood; foodLib[f.id] = { ...f, fav: !!foodLib[f.id]?.fav }; saveLib();
+  const f = portionFood; foodLib[f.id] = { ...f, fav: !!foodLib[f.id]?.fav, _ts: Date.now() }; saveLib();
   const meal = $('#pf-meal').value;
   const e = { id: portionEdit?.id || crypto.randomUUID(), type: 'food', date: portionEdit?.date || foodDate, meal, savedAt: new Date().toISOString(),
     foodId: f.id, food: { ...f }, name: f.name, brand: f.brand, source: f.source, amount: r.amount, unitLabel: r.unitLabel,
