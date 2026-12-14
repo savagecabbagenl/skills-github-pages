@@ -110,6 +110,12 @@
   .fitem, .fres { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
   .fres { grid-template-columns:1fr auto; cursor:pointer; }
   .kc { font-weight:600; text-align:right; }
+  .fres { grid-template-columns:1fr auto 36px !important; }
+  .star { border:0; background:none; font-size:24px; line-height:1; color:#b8bec6; padding:2px 4px; cursor:pointer; }
+  .star.on { color:#e0a800; }
+  .librow { display:grid; grid-template-columns:36px 1fr 28px; gap:6px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .librow .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0; }
+  .librow .lname { cursor:pointer; }
   .fitem .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0 4px; }
   .rgroup { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 2px; }
   .full { position:fixed; inset:0; background:var(--bg); z-index:15; display:none; overflow:auto; padding:env(safe-area-inset-top) 0 40px; }
@@ -416,6 +422,13 @@
   </div>
   <div class="card"><div id="f-meals"></div></div>
   <div class="card">
+    <details id="lib-card"><summary>My food library <span class="hint" id="lib-count"></span></summary>
+      <div class="daynav" style="margin-top:8px"><input type="search" id="lib-q" placeholder="Filter my foods"><button type="button" class="ghost" id="lib-custom">+ Custom</button></div>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lib-favonly" style="width:20px;height:20px"> Favourites only</label>
+      <div id="lib-list"></div>
+    </details>
+  </div>
+  <div class="card">
     <h2>Weight</h2>
     <div class="daynav"><input type="number" inputmode="decimal" id="wt-kg" placeholder="Today's weight (kg)"><button type="button" class="ghost" id="wt-save">Log</button></div>
     <div id="wt-trend" style="margin-top:8px"></div>
@@ -483,7 +496,8 @@
 
 <div class="sheet-bg" id="portion-bg" style="z-index:30"></div>
 <div class="sheet" id="portion" style="z-index:31">
-  <h3 id="pf-name"></h3><div class="hint" id="pf-sub"></div>
+  <div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1"><h3 id="pf-name"></h3><div class="hint" id="pf-sub"></div></div>
+    <button type="button" class="star" id="pf-star" aria-label="Favourite">☆</button></div>
   <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;margin-top:12px">
     <input type="number" inputmode="decimal" id="pf-amt"><select id="pf-unit"></select>
   </div>
@@ -1056,12 +1070,19 @@ $('#exp-csv').onclick = () => {
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
   shareOrDownload(`healthlog-${today()}.csv`, csv, 'text/csv');
 };
-$('#exp-json').onclick = () => shareOrDownload(`healthlog-backup-${today()}.json`, JSON.stringify(entries,null,1), 'application/json');
+// Backup = entries + food library (with favourites) + settings/profile. Restore also accepts the older plain-array format.
+$('#exp-json').onclick = () => shareOrDownload(`healthlog-backup-${today()}.json`,
+  JSON.stringify({ version: 2, entries, foodLib: typeof foodLib !== 'undefined' ? foodLib : {}, settings: typeof settings !== 'undefined' ? settings : {} }, null, 1), 'application/json');
 $('#imp-json').onchange = async ev => {
   const f = ev.target.files[0]; if(!f) return;
-  try { const data = JSON.parse(await f.text()); if(!Array.isArray(data)) throw 0;
+  try { const raw = JSON.parse(await f.text()); const data = Array.isArray(raw) ? raw : raw.entries; if(!Array.isArray(data)) throw 0;
     const ids = new Set(entries.map(e=>e.id)); let n=0; data.forEach(e=>{ if(e&&e.id&&!ids.has(e.id)){ entries.push(e); n++; } });
-    entries.sort((a,b)=>(a.when||a.date).localeCompare(b.when||b.date)); store(entries); render(); toast(`Restored ${n} entries`);
+    entries.sort((a,b)=>(a.when||a.date).localeCompare(b.when||b.date)); store(entries);
+    let nf = 0;
+    if (!Array.isArray(raw) && raw.foodLib && typeof foodLib !== 'undefined') { Object.entries(raw.foodLib).forEach(([k,v]) => { if (!foodLib[k]) nf++; foodLib[k] = { ...v, fav: !!(v.fav || foodLib[k]?.fav) }; }); saveLib(); }
+    if (!Array.isArray(raw) && raw.settings && typeof settings !== 'undefined') { Object.entries(raw.settings).forEach(([k,v]) => { if (settings[k] == null || settings[k] === '') settings[k] = v; }); saveSettings(); }
+    render(); if (typeof renderFood==='function') renderFood(); if (typeof renderPlan==='function') renderPlan();
+    toast(`Restored ${n} entries${nf ? ` and ${nf} foods` : ''}`);
   } catch { toast('Could not read that file'); }
   ev.target.value='';
 };

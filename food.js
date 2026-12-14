@@ -135,7 +135,7 @@ function renderFood() {
     ${hd?.activeKcal != null ? `<div class="hint" style="margin-top:6px">Active burn today: ${hd.activeKcal} kcal (Health)</div>` : ''}`;
   const op = $('#f-open-profile'); if (op) op.onclick = ev => { ev.preventDefault(); $('#f-profile').open = true; $('#f-profile').scrollIntoView({ behavior: 'smooth' }); };
   $('#f-explain').textContent = t?.why || '';
-  renderWeight();
+  renderWeight(); renderLib();
   $('#f-meals').innerHTML = MEALS.map(m => {
     const items = list.filter(e => e.meal === m), mt = sumFood(items);
     return `<div class="meal"><div class="mealhead"><b>${m}</b><span class="hint">${r0(mt.kcal)} kcal</span></div>
@@ -169,9 +169,20 @@ function libRecent() {
   const last = {}; entries.filter(e => e.type === 'food' && e.foodId).forEach(e => { last[e.foodId] = e.savedAt || e.date; });
   return Object.values(foodLib).sort((a, b) => (last[b.id] || '').localeCompare(last[a.id] || ''));
 }
+const isFav = f => !!foodLib[f.id]?.fav;
+const starBtn = (f, i) => `<button type="button" class="star ${isFav(f) ? 'on' : ''}" data-star="${i}" aria-label="Favourite">${isFav(f) ? '★' : '☆'}</button>`;
+function toggleFav(f) {
+  foodLib[f.id] = { ...(foodLib[f.id] || f), fav: !isFav(f) }; saveLib();
+  toast(foodLib[f.id].fav ? `★ ${f.name} added to favourites` : `Removed from favourites`);
+}
 function resultRow(f, i) {
   return `<div class="fres" data-i="${i}"><div><div>${esc(f.name)}</div><div class="hint">${esc([f.brand, f.source].filter(Boolean).join(' · '))}</div></div>
-    <div class="kc">${r0(f.per100.kcal)}<div class="hint">/100 g</div></div></div>`;
+    <div class="kc">${r0(f.per100.kcal)}<div class="hint">/100 g</div></div>${starBtn(f, i)}</div>`;
+}
+// Favourites first, then the rest of the library by most recently used.
+function libMatches(ql, n) {
+  const all = libRecent().filter(f => !ql || (f.name + ' ' + (f.brand || '')).toLowerCase().includes(ql));
+  return [all.filter(isFav).sort((a, b) => a.name.localeCompare(b.name)), all.filter(f => !isFav(f)).slice(0, n)];
 }
 let shownResults = [];
 function paintResults(groups) {
@@ -183,21 +194,23 @@ function paintResults(groups) {
   });
   $('#fs-results').innerHTML = html || '<div class="hint">No matches.</div>';
   $$('#fs-results .fres').forEach(d => d.onclick = () => openPortion(shownResults[+d.dataset.i], searchMeal));
+  $$('#fs-results .star').forEach(b => b.onclick = ev => { ev.stopPropagation(); const f = shownResults[+b.dataset.star]; toggleFav(f);
+    b.classList.toggle('on', isFav(f)); b.textContent = isFav(f) ? '★' : '☆'; });
 }
 function showLocalResults(q) {
   const ql = q.toLowerCase();
-  const mine = libRecent().filter(f => !ql || (f.name + ' ' + f.brand).toLowerCase().includes(ql)).slice(0, 15);
-  paintResults([[q ? 'My foods' : 'Recent and my foods', mine, mine.length ? '' : (q ? '' : 'Foods you log will show up here for quick re-adding.')]]);
+  const [fav, rest] = libMatches(ql, 15);
+  paintResults([['★ Favourites', fav], [q ? 'My food library' : 'Recent', rest, fav.length || rest.length ? '' : (q ? '' : 'Every food you log is saved to your library for quick re-adding. Tap ☆ to make it a favourite.')]]);
 }
 async function runSearch() {
   const q = $('#fs-q').value.trim(); if (!q) return showLocalResults('');
   if (/^\d{8,14}$/.test(q)) return lookupBarcode(q);
   const seq = ++searchSeq; const ql = q.toLowerCase();
-  const mine = libRecent().filter(f => (f.name + ' ' + f.brand).toLowerCase().includes(ql)).slice(0, 8);
-  paintResults([['My foods', mine], ['Searching…', [], 'Generic foods (USDA) and packaged foods (Open Food Facts)']]);
+  const [fav, mine0] = libMatches(ql, 8); const mine = [...fav, ...mine0];
+  paintResults([['My food library', mine], ['Searching…', [], 'Generic foods (USDA) and packaged foods (Open Food Facts)']]);
   const [u, o] = await Promise.allSettled([usdaSearch(q), offSearch(q)]);
   if (seq !== searchSeq) return;
-  paintResults([['My foods', mine],
+  paintResults([['My food library', mine],
     ['Generic foods (USDA)', u.status === 'fulfilled' ? u.value : [], u.status === 'rejected' ? (u.reason?.message || 'USDA search failed (offline?)') : ''],
     ['Packaged foods (Open Food Facts)', o.status === 'fulfilled' ? o.value : [], o.status === 'rejected' ? 'Open Food Facts search failed (offline or busy). Try again or scan the barcode.' : '']]);
 }
@@ -242,7 +255,7 @@ let portionFood = null, portionMeal = null, portionEdit = null;
 function openPortion(food, meal, editEntry) {
   if (!food) return toast('Food details missing');
   portionFood = food; portionMeal = meal; portionEdit = editEntry || null;
-  $('#pf-name').textContent = food.name; $('#pf-sub').textContent = [food.brand, food.source].filter(Boolean).join(' · ');
+  $('#pf-name').textContent = food.name; paintPfStar(); $('#pf-sub').textContent = [food.brand, food.source].filter(Boolean).join(' · ');
   const units = [{ label: 'grams', g: 1 }, ...food.servings];
   $('#pf-unit').innerHTML = units.map((u, i) => `<option value="${i}">${esc(u.label)}</option>`).join('');
   const last = editEntry || [...entries].reverse().find(e => e.type === 'food' && e.foodId === food.id);
@@ -253,6 +266,8 @@ function openPortion(food, meal, editEntry) {
   $('#pf-add').textContent = editEntry ? 'Update' : 'Add';
   portionCalc(); $('#portion').classList.add('on'); $('#portion-bg').classList.add('on');
 }
+function paintPfStar() { const b = $('#pf-star'); b.textContent = isFav(portionFood) ? '★' : '☆'; b.classList.toggle('on', isFav(portionFood)); }
+$('#pf-star').onclick = () => { toggleFav(portionFood); paintPfStar(); };
 function portionUnits() { return [{ label: 'grams', g: 1 }, ...portionFood.servings]; }
 function portionCalc() {
   const u = portionUnits()[+$('#pf-unit').value], amt = parseFloat(String($('#pf-amt').value).replace(',', '.')) || 0, g = amt * u.g, k = g / 100, n = portionFood.per100;
@@ -263,7 +278,7 @@ function portionCalc() {
 function closePortion() { $('#portion').classList.remove('on'); $('#portion-bg').classList.remove('on'); }
 function addPortion() {
   const r = portionCalc(); if (!r.grams) return toast('Enter an amount');
-  const f = portionFood; foodLib[f.id] = { ...f }; saveLib();
+  const f = portionFood; foodLib[f.id] = { ...f, fav: !!foodLib[f.id]?.fav }; saveLib();
   const meal = $('#pf-meal').value;
   const e = { id: portionEdit?.id || crypto.randomUUID(), type: 'food', date: portionEdit?.date || foodDate, meal, savedAt: new Date().toISOString(),
     foodId: f.id, food: { ...f }, name: f.name, brand: f.brand, source: f.source, amount: r.amount, unitLabel: r.unitLabel,
@@ -295,6 +310,29 @@ function saveCustom() {
   $('#custom').classList.remove('on'); $('#custom-bg').classList.remove('on');
   openPortion(food, searchMeal);
 }
+
+// ----- Library manager (Food tab)
+let libFilter = '', libFavOnly = false;
+function renderLib() {
+  const all = Object.values(foodLib), nf = all.filter(isFav).length;
+  $('#lib-count').textContent = `${all.length} food${all.length === 1 ? '' : 's'}, ${nf} favourite${nf === 1 ? '' : 's'}`;
+  const ql = libFilter.toLowerCase();
+  const list = all.filter(f => (!libFavOnly || isFav(f)) && (!ql || (f.name + ' ' + (f.brand || '')).toLowerCase().includes(ql)))
+    .sort((a, b) => (isFav(b) - isFav(a)) || a.name.localeCompare(b.name));
+  $('#lib-list').innerHTML = list.length ? list.map(f => `<div class="librow" data-id="${esc(f.id)}">${starBtn(f, 0)}
+      <div class="lname"><div>${esc(f.name)}</div><div class="hint">${esc([f.brand, `${r0(f.per100.kcal)} kcal/100 g`, `P ${r1(f.per100.p)} · C ${r1(f.per100.c)} · F ${r1(f.per100.f)}`].filter(Boolean).join(' · '))}</div></div>
+      <button type="button" class="x" aria-label="Remove">×</button></div>`).join('')
+    : `<div class="hint">${all.length ? 'No matches.' : 'Your library fills up as you log foods. Searched, scanned and custom foods are all saved here.'}</div>`;
+  $$('#lib-list .librow').forEach(r => {
+    const f = foodLib[r.dataset.id];
+    $('.star', r).onclick = () => { toggleFav(f); renderLib(); };
+    $('.lname', r).onclick = () => openPortion(f, defaultMeal());
+    $('.x', r).onclick = () => { if (!confirm(`Remove ${f.name} from your library? Logged meals keep their numbers.`)) return; delete foodLib[f.id]; saveLib(); renderLib(); };
+  });
+}
+$('#lib-q').oninput = () => { libFilter = $('#lib-q').value; renderLib(); };
+$('#lib-favonly').onchange = () => { libFavOnly = $('#lib-favonly').checked; renderLib(); };
+$('#lib-custom').onclick = () => { searchMeal = defaultMeal(); openCustom(''); };
 
 // ----- Wire up
 $('#f-date').onchange = () => { foodDate = $('#f-date').value || today(); renderFood(); };
