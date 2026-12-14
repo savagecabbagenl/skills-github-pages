@@ -81,7 +81,10 @@
   .legend span { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:3px; }
   .spark { width:100%; height:70px; }
   .exb { border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:10px; }
-  .exb-h { display:grid; grid-template-columns:minmax(0,1fr) 28px; gap:6px; align-items:center; }
+  .exb-h { display:grid; grid-template-columns:minmax(0,1fr) 28px; gap:6px; align-items:center; position:relative; }
+  .sugg { display:none; position:absolute; top:100%; left:0; right:34px; z-index:5; background:var(--card); border:1px solid var(--line); border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,.18); overflow:hidden; }
+  .sugg button { display:flex; justify-content:space-between; gap:8px; width:100%; text-align:left; padding:11px 12px; border:0; border-bottom:1px solid var(--line); background:none; color:var(--ink); font-size:15px; }
+  .sugg button span { color:var(--muted); font-size:12px; }
   .exb .nm { font-weight:600; }
   .exb input::placeholder { color:#a0a6ad; }
   .exb .opts select { width:auto; flex:1; }
@@ -363,7 +366,7 @@
 
     <div id="gym-block">
       <label>Exercises: log each set</label>
-      <div class="hint">Grey numbers are the target (or what you did last time). Tap ✓ if you did exactly that, or type what you actually did.</div>
+      <div class="hint">Start typing a name to pick from the exercise and stretch list. Grey numbers are the target (or what you did last time). Tap ✓ if you did exactly that, or type what you actually did.</div>
       <div id="ex-list"></div>
       <button type="button" class="ghost" id="ex-all" style="width:100%;margin-top:8px">✓ Mark every set done as planned</button>
       <datalist id="ex-names"></datalist>
@@ -829,6 +832,11 @@ function exRow(x = {}, mode = 'values'){
     <div class="row"><button type="button" class="ghost addset" style="flex:1">+ Set</button><button type="button" class="ghost allset" style="flex:1">✓ All as planned</button></div>`;
   $('.nm', box).value = x.name || ''; $('.kd', box).value = box.dataset.kind; $('.ps', box).checked = !!x.perSide;
   $('#ex-list').appendChild(box); paintHead(box);
+  attachSuggest($('.nm', box), c => {
+    box.dataset.kind = c.kind; $('.kd', box).value = c.kind; $('.ps', box).checked = c.perSide; paintHead(box);
+    const l = showLast(box);
+    if (!$$('.setrow.done', box).length) { $('.sets', box).innerHTML = ''; (l?.x.sets?.length ? l.x.sets : [{}, {}, {}]).forEach(t => setRow(box, box.dataset.kind, {}, t)); }
+  });
   let sets = x.sets || [];
   const l = showLast(box);
   if (!sets.length) { const prev = l?.x.sets?.length ? l.x.sets : [{}, {}, {}]; mode = 'targets'; sets = prev; if (l) { box.dataset.kind = l.x.kind; $('.kd', box).value = l.x.kind; $('.ps', box).checked = !!l.x.perSide; paintHead(box); } }
@@ -846,7 +854,7 @@ function exRow(x = {}, mode = 'values'){
 const readEx = () => $$('#ex-list .exb').map(box => {
   const kind = box.dataset.kind, k = KINDS[kind];
   const sets = $$('.setrow', box).map(r => ({ [k.a]: $('.a', r).value.trim(), [k.b]: $('.b', r).value.trim() })).filter(t => t[k.a] || t[k.b]);
-  return { name: $('.nm', box).value.trim(), kind, perSide: $('.ps', box).checked, sets };
+  return { name: canonName($('.nm', box).value), kind, perSide: $('.ps', box).checked, sets };
 }).filter(x => x.name);
 $('#ex-all').onclick = () => $$('#ex-list .setrow:not(.done) .ok').forEach(b => b.click());
 const gymLike = a => ['Gym (strength)','Core / McGill','Physio exercises','Stretching / mobility'].includes(a);
@@ -1066,6 +1074,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); render();
 </script>
+<script src="catalog.js"></script>
 <script src="food.js"></script>
 <script src="plan.js"></script>
 </body>
