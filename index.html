@@ -90,12 +90,14 @@
   .exb .opts { display:flex; gap:12px; align-items:center; margin-top:6px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
   .exb .opts label { margin:0; display:flex; gap:4px; align-items:center; font-size:13px; }
   .exb .opts input { width:auto; }
-  .setrow { display:grid; grid-template-columns:26px 1fr 1fr 40px 26px; gap:6px; align-items:center; margin-top:6px; }
+  .setrow { display:grid; grid-template-columns:24px 1fr 1fr 38px 38px 22px; gap:6px; align-items:center; margin-top:6px; }
   .setrow .n { font-size:13px; color:var(--muted); text-align:center; }
   .setrow .ok { height:36px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--muted); font-size:17px; padding:0; }
+  .setrow .same { height:36px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--accent2); font-size:13px; font-weight:700; padding:0; }
+  .setrow:first-child .same { visibility:hidden; }
   .setrow.done .ok { background:hsl(120,55%,40%); border-color:hsl(120,55%,40%); color:#fff; }
   .setrow.done input { border-color:hsl(120,55%,40%); }
-  .sethead { display:grid; grid-template-columns:26px 1fr 1fr 40px 26px; gap:6px; font-size:11px; color:var(--muted); margin-top:8px; text-align:center; }
+  .sethead { display:grid; grid-template-columns:24px 1fr 1fr 38px 38px 22px; gap:6px; font-size:11px; color:var(--muted); margin-top:8px; text-align:center; }
   .exb .last { font-size:12px; color:var(--muted); margin-top:4px; }
   .exb .cue { font-size:12px; color:var(--muted); margin-top:4px; }
   .tag.wo { background:#2e7d32; color:#fff; border-color:#2e7d32; }
@@ -794,7 +796,7 @@ function lastTime(name){
 }
 function setRow(box, kind, val = {}, tgt = {}){
   const k = KINDS[kind]; const r = document.createElement('div'); r.className = 'setrow';
-  r.innerHTML = `<span class="n"></span><input inputmode="decimal" class="a"><input inputmode="decimal" class="b"><button type="button" class="ok">✓</button><button type="button" class="x">×</button>`;
+  r.innerHTML = `<span class="n"></span><input inputmode="decimal" class="a"><input inputmode="decimal" class="b"><button type="button" class="same" title="Same as previous set">=↑</button><button type="button" class="ok">✓</button><button type="button" class="x">×</button>`;
   const ia = $('.a', r), ib = $('.b', r);
   ia.value = val[k.a] ?? ''; ib.value = val[k.b] ?? ''; ia.placeholder = tgt[k.a] ?? ''; ib.placeholder = tgt[k.b] ?? '';
   const mark = () => r.classList.toggle('done', !!(ia.value || ib.value));
@@ -804,11 +806,13 @@ function setRow(box, kind, val = {}, tgt = {}){
     else { if (!ia.value) ia.value = ia.placeholder; if (!ib.value) ib.value = ib.placeholder; if (!ia.value && !ib.value) ia.value = '1'; }
     mark();
   };
+  $('.same', r).onclick = () => { const p = r.previousElementSibling; if (!p) return;
+    ia.value = $('.a', p).value || $('.a', p).placeholder; ib.value = $('.b', p).value || $('.b', p).placeholder; mark(); };
   $('.x', r).onclick = () => { r.remove(); numberSets(box); };
   $('.sets', box).appendChild(r); mark(); numberSets(box);
 }
 function numberSets(box){ $$('.setrow .n', box).forEach((n, i) => n.textContent = i + 1); }
-function paintHead(box){ const k = KINDS[box.dataset.kind]; $('.sethead', box).innerHTML = `<span>Set</span><span>${k.la}</span><span>${k.lb}</span><span>Done</span><span></span>`; }
+function paintHead(box){ const k = KINDS[box.dataset.kind]; $('.sethead', box).innerHTML = `<span>Set</span><span>${k.la}</span><span>${k.lb}</span><span>Same</span><span>Done</span><span></span>`; }
 function showLast(box){
   const l = lastTime($('.nm', box).value);
   $('.last', box).textContent = l ? `Last time (${l.date}): ${fmtSets(l.x)}` : '';
