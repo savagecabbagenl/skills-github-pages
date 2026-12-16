@@ -11,3 +11,5 @@ A personal health logger that runs as one static page (installable to the iPhone
 Optional sync (sync.js): data is encrypted on the device with a passphrase (PBKDF2-SHA256 + AES-256-GCM) and stored as one file in a private Dropbox app folder; Dropbox only sees ciphertext.
 
 All entries are stored in the browser's localStorage on the device (key `backlog.v1`, kept from the original Back Log so older entries carry over). Nothing is sent anywhere, and this repository holds no personal data. Use Export CSV or Backup (JSON) to keep copies.
+
+Food data: built-in Canadian Nutrient File 2015 (data/cnf.json, Health Canada; © His Majesty the King in Right of Canada, reproduced for non-commercial personal use; converted from the CNF CSV files to per-100 g values with household portions), a short list of common foods, USDA FoodData Central, and Open Food Facts (ODbL) for packaged products and barcodes.

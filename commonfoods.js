@@ -157,3 +157,23 @@ function commonSearch(q) {
   return COMMON_FOODS.filter(f => { const n = f.name.toLowerCase(); return words.every(w => n.includes(w)); })
     .sort((a, b) => a.name.length - b.name.length).slice(0, 10);
 }
+
+// ----- Canadian Nutrient File 2015 (Health Canada), bundled in data/cnf.json: ~5,700 generic foods with Canadian portions.
+// Loaded on first use and cached offline by the service worker.
+let CNF = null, cnfLoading = null;
+function loadCNF() {
+  if (CNF || cnfLoading) return cnfLoading || Promise.resolve(CNF);
+  cnfLoading = fetch('data/cnf.json').then(r => r.json()).then(d => {
+    CNF = d.foods.map(([name, kcal, p, c, f, fib, portions], i) => ({ id: 'cnf:' + i + ':' + name.slice(0, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name, brand: '', source: 'Canadian Nutrient File', per100: { kcal, p, c, f, fib }, servings: portions.map(([label, g]) => ({ label, g })), _n: name.toLowerCase() }));
+    return CNF;
+  }).catch(() => { cnfLoading = null; return null; });
+  return cnfLoading;
+}
+function cnfSearch(q) {
+  if (!CNF) return null; // not loaded yet
+  const words = q.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1).map(w => w.replace(/(es|s)$/, ''));
+  if (!words.length) return [];
+  const score = f => (f._n.startsWith(words[0]) ? 0 : 50) + (/\braw\b/.test(f._n) ? -5 : 0) + f._n.length / 4;
+  return CNF.filter(f => words.every(w => f._n.includes(w))).sort((a, b) => score(a) - score(b)).slice(0, 12);
+}

@@ -25,7 +25,7 @@ function fromOFF(p) {
   const sq = parseFloat(p.serving_quantity);
   if (sq > 0) servings.push({ label: `serving (${p.serving_size || sq + ' g'})`, g: sq });
   const en = p.product_name_en || (p.lang === 'en' ? p.product_name : '');
-  return { id: 'off:' + p.code, en: !!en, name: en || p.product_name || p.generic_name_en || p.generic_name || 'Unnamed product', brand: (p.brands || '').split(',')[0].trim(),
+  return { id: 'off:' + p.code, en: !!en, ca: (p.countries_tags || []).includes('en:canada'), name: en || p.product_name || p.generic_name_en || p.generic_name || 'Unnamed product', brand: (p.brands || '').split(',')[0].trim(),
     per100: { kcal: +kcal, p: +(n.proteins_100g || 0), c: +(n.carbohydrates_100g || 0), f: +(n.fat_100g || 0), fib: +(n.fiber_100g || 0) },
     servings, source: 'Open Food Facts', code: p.code };
 }
@@ -41,7 +41,7 @@ function fromUSDA(fd) {
     servings, source: 'USDA', code: String(fd.fdcId) };
 }
 
-const OFF_FIELDS = 'code,product_name,product_name_en,generic_name,generic_name_en,lang,brands,nutriments,serving_size,serving_quantity';
+const OFF_FIELDS = 'code,product_name,product_name_en,generic_name,generic_name_en,lang,countries_tags,brands,nutriments,serving_size,serving_quantity';
 
 // Network helper: timeout plus automatic retries, so a slow or flaky response doesn't need you to search again.
 async function getJSON(url, { timeout = 9000, retries = 2 } = {}) {
@@ -58,7 +58,8 @@ async function getJSON(url, { timeout = 9000, retries = 2 } = {}) {
   }
   throw lastErr;
 }
-const englishFirst = list => { const en = list.filter(f => f.en); return en.length >= 3 ? en : [...en, ...list.filter(f => !f.en)]; };
+const englishFirst = list => { const en = list.filter(f => f.en); const out = en.length >= 3 ? en : [...en, ...list.filter(f => !f.en)];
+  return out.sort((a, b) => (b.ca === true) - (a.ca === true)); };
 async function offBarcode(code) {
   const j = await getJSON(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?lc=en&fields=${OFF_FIELDS}`);
   return j.status === 1 && j.product ? fromOFF({ ...j.product, code: j.product.code || code }) : null;
@@ -239,7 +240,8 @@ function unitIndex(units, qty) {
   if (/^(g|gram)$/.test(u)) return { i: 0, amount: qty.amt };
   if (/^(oz|ounce)$/.test(u)) { const i = units.findIndex(x => /\boz\b/.test(x.label)); return i > 0 ? { i, amount: qty.amt / leadNum(units[i].label) } : { i: 0, amount: Math.round(qty.amt * 28.35) }; }
   if (u === 'ml') return { i: 0, amount: qty.amt };
-  const i = u ? units.findIndex((x, k) => k > 0 && x.label.toLowerCase().includes(u)) : (units.length > 1 ? 1 : -1);
+  const cands = units.map((x, k) => k).filter(k => k > 0 && (!u || units[k].label.toLowerCase().includes(u)));
+  const i = cands.find(k => leadNum(units[k].label) === qty.amt) ?? cands.find(k => leadNum(units[k].label) === 1) ?? cands[0] ?? -1;
   return i > 0 ? { i, amount: Math.round(qty.amt / leadNum(units[i].label) * 100) / 100 } : null;
 }
 
@@ -247,7 +249,9 @@ function showLocalResults(q) {
   const { term } = parseQty(q); const ql = cleanTerm(term).toLowerCase();
   const [fav, rest] = libMatches(q ? ql : '', 15);
   const common = q ? commonSearch(cleanTerm(term)) : [];
-  paintResults([['★ Favourites', fav], ['Common foods', common], [q ? 'My food library' : 'Recent', rest, fav.length || rest.length || common.length ? '' : (q ? '' : 'Every food you log is saved to your library for quick re-adding. Tap ☆ to make it a favourite.')]]);
+  let cnf = q ? cnfSearch(cleanTerm(term)) : [];
+  if (q && cnf === null) { cnf = []; loadCNF().then(() => { if ($('#fs-q').value.trim() === q) showLocalResults(q); }); }
+  paintResults([['★ Favourites', fav], ['Common foods', common], ['Canadian Nutrient File', cnf], [q ? 'My food library' : 'Recent', rest, fav.length || rest.length || common.length ? '' : (q ? '' : 'Every food you log is saved to your library for quick re-adding. Tap ☆ to make it a favourite.')]]);
 }
 // Remote search: each source fills in on its own; a failed source shows why, with a Retry button.
 let remote = {};
@@ -258,11 +262,13 @@ async function runSearch() {
   const seq = ++searchSeq;
   const [fav, mine] = libMatches(t.toLowerCase(), 8);
   const common = commonSearch(t);
+  await loadCNF(); const cnf = cnfSearch(t) || [];
+  if (seq !== searchSeq) return;
   remote = { usda: { state: 'loading' }, off: { state: 'loading' } };
   const paint = () => {
     if (seq !== searchSeq) return;
     const grp = (title, r) => [title, r.state === 'ok' ? r.list : [], r.state === 'loading' ? 'Searching…' : r.state === 'error' ? r.msg : r.state === 'ok' && !r.list.length ? 'No matches.' : '', r.state === 'error' ? r.key : null];
-    paintResults([['★ Favourites', fav], ['My food library', mine], ['Common foods', common],
+    paintResults([['★ Favourites', fav], ['My food library', mine], ['Common foods', common], ['Canadian Nutrient File (Health Canada)', cnf, cnf.length ? '' : ''],
       grp('More generic foods (USDA)', remote.usda), grp('Packaged and branded foods (Open Food Facts)', remote.off)]);
   };
   const go = (key, fn) => { remote[key] = { state: 'loading' }; paint();
