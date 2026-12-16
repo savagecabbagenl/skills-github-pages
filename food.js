@@ -24,7 +24,8 @@ function fromOFF(p) {
   const servings = [];
   const sq = parseFloat(p.serving_quantity);
   if (sq > 0) servings.push({ label: `serving (${p.serving_size || sq + ' g'})`, g: sq });
-  return { id: 'off:' + p.code, name: p.product_name || p.generic_name || 'Unnamed product', brand: (p.brands || '').split(',')[0].trim(),
+  const en = p.product_name_en || (p.lang === 'en' ? p.product_name : '');
+  return { id: 'off:' + p.code, en: !!en, name: en || p.product_name || p.generic_name_en || p.generic_name || 'Unnamed product', brand: (p.brands || '').split(',')[0].trim(),
     per100: { kcal: +kcal, p: +(n.proteins_100g || 0), c: +(n.carbohydrates_100g || 0), f: +(n.fat_100g || 0), fib: +(n.fiber_100g || 0) },
     servings, source: 'Open Food Facts', code: p.code };
 }
@@ -40,26 +41,47 @@ function fromUSDA(fd) {
     servings, source: 'USDA', code: String(fd.fdcId) };
 }
 
-const OFF_FIELDS = 'code,product_name,generic_name,brands,nutriments,serving_size,serving_quantity';
+const OFF_FIELDS = 'code,product_name,product_name_en,generic_name,generic_name_en,lang,brands,nutriments,serving_size,serving_quantity';
+
+// Network helper: timeout plus automatic retries, so a slow or flaky response doesn't need you to search again.
+async function getJSON(url, { timeout = 9000, retries = 2 } = {}) {
+  let lastErr;
+  for (let i = 0; i <= retries; i++) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
+    try {
+      const r = await fetch(url, { signal: ctl.signal }); clearTimeout(t);
+      if (r.status === 429) { const e = new Error('rate'); e.rate = true; throw e; }
+      if (r.status >= 500) throw new Error('server ' + r.status);
+      if (!r.ok) { const e = new Error('http ' + r.status); e.fatal = true; throw e; }
+      return await r.json();
+    } catch (e) { clearTimeout(t); lastErr = e; if (e.fatal || e.rate) throw e; if (i < retries) await new Promise(res => setTimeout(res, 700 * (i + 1))); }
+  }
+  throw lastErr;
+}
+const englishFirst = list => { const en = list.filter(f => f.en); return en.length >= 3 ? en : [...en, ...list.filter(f => !f.en)]; };
 async function offBarcode(code) {
-  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`);
-  const j = await r.json(); return j.status === 1 && j.product ? fromOFF({ ...j.product, code: j.product.code || code }) : null;
+  const j = await getJSON(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?lc=en&fields=${OFF_FIELDS}`);
+  return j.status === 1 && j.product ? fromOFF({ ...j.product, code: j.product.code || code }) : null;
 }
 async function offSearch(q) {
   try {
-    const r = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=20&fields=${OFF_FIELDS}`);
-    if (!r.ok) throw 0; const j = await r.json(); const hits = (j.hits || []).map(fromOFF).filter(Boolean);
-    if (hits.length) return hits; throw 0;
+    const j = await getJSON(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&langs=en&page_size=30&fields=${OFF_FIELDS}`, { retries: 1 });
+    const hits = (j.hits || []).map(fromOFF).filter(Boolean);
+    if (hits.length) return englishFirst(hits).slice(0, 15); throw 0;
   } catch {
-    const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&json=1&page_size=20&fields=${OFF_FIELDS}`);
-    const j = await r.json(); return (j.products || []).map(fromOFF).filter(Boolean);
+    const j = await getJSON(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&json=1&lc=en&page_size=30&fields=${OFF_FIELDS}`, { timeout: 12000 });
+    return englishFirst((j.products || []).map(fromOFF).filter(Boolean)).slice(0, 15);
   }
 }
 async function usdaSearch(q) {
   const key = settings.usdaKey || 'DEMO_KEY';
-  const r = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(key)}&query=${encodeURIComponent(q)}&pageSize=15&dataType=${encodeURIComponent('Foundation,SR Legacy,Survey (FNDDS)')}`);
-  if (r.status === 429) throw new Error('USDA rate limit: add your free key in Food settings');
-  const j = await r.json(); return (j.foods || []).map(fromUSDA).filter(Boolean);
+  try {
+    const j = await getJSON(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(key)}&query=${encodeURIComponent(q)}&pageSize=15&dataType=${encodeURIComponent('Survey (FNDDS),Foundation,SR Legacy')}`);
+    return (j.foods || []).map(fromUSDA).filter(Boolean);
+  } catch (e) {
+    if (e.rate || (e.fatal && !settings.usdaKey)) throw new Error(settings.usdaKey ? 'USDA is limiting searches right now. Try again in a minute.' : 'USDA search limit reached on the shared demo key. Add your own free key in My targets and profile (takes 1 minute).');
+    throw new Error('USDA didn\'t respond.');
+  }
 }
 
 // ----- Food tab rendering
@@ -161,7 +183,7 @@ let searchMeal = 'Breakfast', searchSeq = 0;
 function openFoodSearch(meal) {
   searchMeal = meal || defaultMeal();
   $('#fs-title').textContent = `Add to ${searchMeal}`;
-  $('#fs-q').value = ''; showLocalResults('');
+  $('#fs-q').value = ''; pendingQty = null; showLocalResults('');
   $('#food-search').classList.add('on'); document.body.style.overflow = 'hidden';
 }
 function closeFoodSearch() { stopScan(); $('#food-search').classList.remove('on'); document.body.style.overflow = ''; }
@@ -187,33 +209,68 @@ function libMatches(ql, n) {
 let shownResults = [];
 function paintResults(groups) {
   shownResults = []; let html = '';
-  groups.forEach(([title, list, note]) => {
+  groups.forEach(([title, list, note, retryKey]) => {
     if (!list.length && !note) return;
-    html += `<div class="rgroup">${esc(title)}</div>` + (note ? `<div class="hint" style="padding:4px 0 8px">${esc(note)}</div>` : '');
+    html += `<div class="rgroup">${esc(title)}</div>` + (note ? `<div class="hint" style="padding:4px 0 8px">${esc(note)}${retryKey ? ` <button type="button" class="ghost" data-retry="${retryKey}" style="padding:4px 10px;margin-left:6px">Retry</button>` : ''}</div>` : '');
     list.forEach(f => { html += resultRow(f, shownResults.length); shownResults.push(f); });
   });
   $('#fs-results').innerHTML = html || '<div class="hint">No matches.</div>';
   $$('#fs-results .fres').forEach(d => d.onclick = () => openPortion(shownResults[+d.dataset.i], searchMeal));
+  $$('#fs-results [data-retry]').forEach(b => b.onclick = () => retryFns[b.dataset.retry]?.());
   $$('#fs-results .star').forEach(b => b.onclick = ev => { ev.stopPropagation(); const f = shownResults[+b.dataset.star]; toggleFav(f);
     b.classList.toggle('on', isFav(f)); b.textContent = isFav(f) ? '★' : '☆'; });
 }
-function showLocalResults(q) {
-  const ql = q.toLowerCase();
-  const [fav, rest] = libMatches(ql, 15);
-  paintResults([['★ Favourites', fav], [q ? 'My food library' : 'Recent', rest, fav.length || rest.length ? '' : (q ? '' : 'Every food you log is saved to your library for quick re-adding. Tap ☆ to make it a favourite.')]]);
+// "1 cup cucumber slices", "2 eggs", "150 g chicken": split the amount and unit off the search words.
+const NUMWORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, half: 0.5, '½': 0.5, '¼': 0.25, '¾': 0.75 };
+const UNIT_RE = '(cups?|tbsps?|tablespoons?|tsps?|teaspoons?|slices?|g|grams?|oz|ounces?|ml|medium|large|small|pieces?|scoops?|cans?|bottles?|glass(?:es)?|bowls?|handfuls?|servings?)';
+let pendingQty = null;
+function parseQty(q) {
+  const m = q.match(new RegExp(`^\\s*(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+|a|an|one|two|three|four|half|½|¼|¾)\\s*${UNIT_RE}?\\.?\\s+(?:of\\s+)?(.+)$`, 'i'));
+  if (!m) return { term: q, qty: null };
+  let amt = m[1].toLowerCase(); amt = NUMWORDS[amt] ?? (amt.includes('/') ? amt.split('/')[0] / amt.split('/')[1] : parseFloat(amt.replace(',', '.')));
+  return { term: m[3], qty: { amt, unit: (m[2] || '').toLowerCase() } };
 }
+const STOP = new Set(['slice', 'slices', 'sliced', 'chopped', 'diced', 'fresh', 'raw', 'some', 'of', 'cup', 'cups', 'plain']);
+const cleanTerm = t => t.split(/\s+/).filter(w => !STOP.has(w.toLowerCase())).join(' ') || t;
+function unitIndex(units, qty) {
+  if (!qty) return null;
+  const leadNum = l => { const m = l.match(/^\s*(\d+\/\d+|\d+(?:\.\d+)?)/); return m ? (m[1].includes('/') ? m[1].split('/')[0] / m[1].split('/')[1] : +m[1]) : 1; };
+  const u = qty.unit.replace(/(es|s)$/, '').replace(/^tablespoon$/, 'tbsp').replace(/^teaspoon$/, 'tsp');
+  if (/^(g|gram)$/.test(u)) return { i: 0, amount: qty.amt };
+  if (/^(oz|ounce)$/.test(u)) { const i = units.findIndex(x => /\boz\b/.test(x.label)); return i > 0 ? { i, amount: qty.amt / leadNum(units[i].label) } : { i: 0, amount: Math.round(qty.amt * 28.35) }; }
+  if (u === 'ml') return { i: 0, amount: qty.amt };
+  const i = u ? units.findIndex((x, k) => k > 0 && x.label.toLowerCase().includes(u)) : (units.length > 1 ? 1 : -1);
+  return i > 0 ? { i, amount: Math.round(qty.amt / leadNum(units[i].label) * 100) / 100 } : null;
+}
+
+function showLocalResults(q) {
+  const { term } = parseQty(q); const ql = cleanTerm(term).toLowerCase();
+  const [fav, rest] = libMatches(q ? ql : '', 15);
+  const common = q ? commonSearch(cleanTerm(term)) : [];
+  paintResults([['★ Favourites', fav], ['Common foods', common], [q ? 'My food library' : 'Recent', rest, fav.length || rest.length || common.length ? '' : (q ? '' : 'Every food you log is saved to your library for quick re-adding. Tap ☆ to make it a favourite.')]]);
+}
+// Remote search: each source fills in on its own; a failed source shows why, with a Retry button.
+let remote = {};
 async function runSearch() {
   const q = $('#fs-q').value.trim(); if (!q) return showLocalResults('');
   if (/^\d{8,14}$/.test(q)) return lookupBarcode(q);
-  const seq = ++searchSeq; const ql = q.toLowerCase();
-  const [fav, mine0] = libMatches(ql, 8); const mine = [...fav, ...mine0];
-  paintResults([['My food library', mine], ['Searching…', [], 'Generic foods (USDA) and packaged foods (Open Food Facts)']]);
-  const [u, o] = await Promise.allSettled([usdaSearch(q), offSearch(q)]);
-  if (seq !== searchSeq) return;
-  paintResults([['My food library', mine],
-    ['Generic foods (USDA)', u.status === 'fulfilled' ? u.value : [], u.status === 'rejected' ? (u.reason?.message || 'USDA search failed (offline?)') : ''],
-    ['Packaged foods (Open Food Facts)', o.status === 'fulfilled' ? o.value : [], o.status === 'rejected' ? 'Open Food Facts search failed (offline or busy). Try again or scan the barcode.' : '']]);
+  const { term, qty } = parseQty(q); pendingQty = qty; const t = cleanTerm(term);
+  const seq = ++searchSeq;
+  const [fav, mine] = libMatches(t.toLowerCase(), 8);
+  const common = commonSearch(t);
+  remote = { usda: { state: 'loading' }, off: { state: 'loading' } };
+  const paint = () => {
+    if (seq !== searchSeq) return;
+    const grp = (title, r) => [title, r.state === 'ok' ? r.list : [], r.state === 'loading' ? 'Searching…' : r.state === 'error' ? r.msg : r.state === 'ok' && !r.list.length ? 'No matches.' : '', r.state === 'error' ? r.key : null];
+    paintResults([['★ Favourites', fav], ['My food library', mine], ['Common foods', common],
+      grp('More generic foods (USDA)', remote.usda), grp('Packaged and branded foods (Open Food Facts)', remote.off)]);
+  };
+  const go = (key, fn) => { remote[key] = { state: 'loading' }; paint();
+    fn(t).then(list => { remote[key] = { state: 'ok', list }; }, e => { remote[key] = { state: 'error', key, msg: e.message && !/abort|fetch|network|load failed/i.test(e.message) ? e.message : 'Couldn\'t reach the food database (slow connection or busy). Tap Retry.' }; }).finally(paint); };
+  retryFns = { usda: () => go('usda', usdaSearch), off: () => go('off', offSearch) };
+  go('usda', usdaSearch); go('off', offSearch);
 }
+let retryFns = {};
 async function lookupBarcode(code) {
   const known = Object.values(foodLib).find(f => f.code === code);
   if (known) return openPortion(known, searchMeal);
@@ -259,7 +316,9 @@ function openPortion(food, meal, editEntry) {
   const units = [{ label: 'grams', g: 1 }, ...food.servings];
   $('#pf-unit').innerHTML = units.map((u, i) => `<option value="${i}">${esc(u.label)}</option>`).join('');
   const last = editEntry || [...entries].reverse().find(e => e.type === 'food' && e.foodId === food.id);
-  if (last) { const ui = units.findIndex(u => u.label === last.unitLabel); $('#pf-unit').value = ui >= 0 ? ui : 0; $('#pf-amt').value = ui >= 0 ? last.amount : last.grams; }
+  const pq = !editEntry && unitIndex(units, pendingQty);
+  if (pq) { $('#pf-unit').value = pq.i; $('#pf-amt').value = pq.amount; }
+  else if (last) { const ui = units.findIndex(u => u.label === last.unitLabel); $('#pf-unit').value = ui >= 0 ? ui : 0; $('#pf-amt').value = ui >= 0 ? last.amount : last.grams; }
   else if (food.servings.length) { $('#pf-unit').value = 1; $('#pf-amt').value = 1; }
   else { $('#pf-unit').value = 0; $('#pf-amt').value = 100; }
   $('#pf-meal').innerHTML = MEALS.map(m => `<option ${m === meal ? 'selected' : ''}>${m}</option>`).join('');
@@ -338,7 +397,7 @@ $('#lib-custom').onclick = () => { searchMeal = defaultMeal(); openCustom(''); }
 $('#f-date').onchange = () => { foodDate = $('#f-date').value || today(); renderFood(); };
 $('#f-prev').onclick = () => { const d = new Date(foodDate + 'T12:00'); d.setDate(d.getDate() - 1); foodDate = d.toISOString().slice(0, 10); renderFood(); };
 $('#f-next').onclick = () => { const d = new Date(foodDate + 'T12:00'); d.setDate(d.getDate() + 1); foodDate = d.toISOString().slice(0, 10); renderFood(); };
-let qTimer; $('#fs-q').oninput = () => { clearTimeout(qTimer); const q = $('#fs-q').value.trim(); showLocalResults(q); };
+let qTimer; $('#fs-q').oninput = () => { clearTimeout(qTimer); searchSeq++; const q = $('#fs-q').value.trim(); pendingQty = parseQty(q).qty; showLocalResults(q); };
 $('#fs-q').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('#fs-q').blur(); runSearch(); } };
 $('#fs-go').onclick = runSearch;
 $('#fs-close').onclick = closeFoodSearch;

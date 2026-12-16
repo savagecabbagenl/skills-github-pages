@@ -484,7 +484,7 @@
 <div class="full" id="food-search">
   <div class="searchbar">
     <button type="button" class="ghost" id="fs-close">✕</button>
-    <input type="search" id="fs-q" placeholder="Search foods or type a barcode" enterkeyhint="search" autocomplete="off">
+    <input type="search" id="fs-q" placeholder='e.g. "1 cup cucumber slices", or a barcode' enterkeyhint="search" autocomplete="off">
     <button type="button" class="ghost" id="fs-go">Go</button>
   </div>
   <div style="padding:0 12px"><b id="fs-title"></b>
@@ -1124,6 +1124,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); render();
 </script>
 <script src="catalog.js"></script>
+<script src="commonfoods.js"></script>
 <script src="food.js"></script>
 <script src="plan.js"></script>
 <script src="sync.js"></script>
