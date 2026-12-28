@@ -964,7 +964,8 @@ function importHealth(text){
       minutes: w.minutes ?? '', kcal: w.kcal ?? '', km: w.km ?? '', rpe:'', backDuring:'', backNext:'', exercises:[], notes:'' });
     added++;
   });
-  upsert(hd); showHealthDay(h.date);
+  const editing = editingId; upsert(hd); editingId = editing; // an import must not detach a workout being edited
+  showHealthDay(h.date);
   toast(`Imported ${h.date}: ${fields.length} numbers, ${added} workout${added===1?'':'s'}`);
 }
 function showHealthDay(date){

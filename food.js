@@ -445,7 +445,7 @@ function renderWeight() {
 $('#wt-save').onclick = () => {
   const kg = parseFloat(String($('#wt-kg').value).replace(',', '.')); if (!(kg > 20 && kg < 400)) return toast('Enter weight in kg');
   const d = foodDate; const ex = entries.find(e => e.type === 'weight' && e.date === d);
-  if (ex) ex.kg = kg; else entries.push({ id: crypto.randomUUID(), type: 'weight', date: d, kg, savedAt: new Date().toISOString() });
+  if (ex) { ex.kg = kg; ex.savedAt = new Date().toISOString(); } else entries.push({ id: crypto.randomUUID(), type: 'weight', date: d, kg, savedAt: new Date().toISOString() });
   store(entries); $('#wt-kg').value = ''; renderFood(); loadProfileForm(); toast(`Logged ${kg} kg for ${d}`);
 };
 loadProfileForm();

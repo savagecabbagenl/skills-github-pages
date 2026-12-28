@@ -10,7 +10,11 @@ let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {
 const saveSync = () => localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
 
 // ----- base64 helpers
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const b64 = buf => { // in chunks: spreading a large log into one call overflows the call stack
+  const u = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+  return btoa(s);
+};
 const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
 const rand = n => crypto.getRandomValues(new Uint8Array(n));
@@ -97,7 +101,10 @@ function mergeAll(remote) {
   const out = [];
   new Set([...L.keys(), ...R.keys()]).forEach(id => {
     const l = L.get(id), r = R.get(id);
-    if (l && r) out.push(stamp(r) > stamp(l) ? r : l);
+    if (l && r) { // newest wins; on a tie both devices must pick the same copy
+      const a = stamp(l), b = stamp(r);
+      out.push(b > a || (a === b && JSON.stringify(r) > JSON.stringify(l)) ? r : l);
+    }
     else if (l) { if (!last.has(id)) out.push(l); }      // only here: new locally, or deleted on the other device
     else if (r) { if (!last.has(id)) out.push(r); }      // only there: new remotely, or deleted here
   });
@@ -130,10 +137,12 @@ async function syncNow(manual) {
       entries = m.entries; store(entries, true);
       foodLib = m.foodLib; localStorage.setItem(FOODLIB_KEY, JSON.stringify(foodLib));
       settings = m.settings; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      // Remember exactly what is uploaded: anything saved while the upload runs must not look "already synced".
+      const sentIds = entries.map(e => e.id), sentFoods = Object.keys(foodLib);
       const text = await encryptObj({ entries, foodLib, settings, savedBy: navigator.userAgent.slice(0, 60), savedAt: new Date().toISOString() }, key, sync.salt);
       const up = await dbxUpload(text, remoteFile?.rev);
       if (up.conflict) continue; // someone else wrote in between: download and merge again
-      sync.lastIds = entries.map(e => e.id); sync.lastFoods = Object.keys(foodLib); sync.lastSync = new Date().toISOString(); saveSync();
+      sync.lastIds = sentIds; sync.lastFoods = sentFoods; sync.lastSync = new Date().toISOString(); saveSync();
       break;
     }
     refreshAll();

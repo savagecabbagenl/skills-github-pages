@@ -148,6 +148,7 @@ function renderPlan() {
 }
 function startSession(s) {
   const r = $('#v-workout');
+  editingId = null; // a new session, even if an old workout was open for editing
   resetWorkout(); setSeg(r, 'activity', s.activity);
   $('#w-min').value = s.minutes; $('#w-plan').value = s.key;
   routine(s).forEach(x => exRow(x, 'targets'));
