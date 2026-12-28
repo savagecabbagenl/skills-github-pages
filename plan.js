@@ -91,21 +91,55 @@ const FLARE = { key: 'F', title: 'Flare / tension-phase session', activity: 'Wal
 
 // ----- state
 const phase = () => +(settings.planPhase || 1);
-const flareMode = () => !!settings.planFlare;
+const flares = () => entries.filter(e => e.type === 'flare');
+const openFlare = () => flares().filter(e => !e.end).sort((a, b) => (a.when || a.date).localeCompare(b.when || b.date))[0] || null;
+const flareOn = () => !!openFlare();
+// A single recovery day, chosen from the tension prompt.
+const recoveryDay = () => flares().find(e => e.end && e.date === today() && e.end === today()) || null;
+const recovering = () => flareOn() || !!recoveryDay();
+const newFlare = end => ({ id: 'flare:' + crypto.randomUUID(), type: 'flare', date: today(), when: nowLocal(), end });
+function setFlare(on) {
+  const before = gameBefore(), t = today();
+  if (on) { if (!flareOn()) putEntry(newFlare('')); }
+  else flares().filter(e => !e.end).forEach(e => {
+    // Turned on by mistake a moment ago: leave no trace.
+    if (e.date === t && Date.now() - new Date(e.savedAt) < 10 * 6e4) { entries = entries.filter(x => x.id !== e.id); store(entries); return; }
+    // Today still counts as a flare day once it has a check-in. Otherwise the flare ended yesterday, and training today is ordinary training.
+    const lastDay = e.date === t || dailyFor(t) ? t : addDays(t, -1);
+    putEntry({ ...e, end: lastDay });
+  });
+  shownKey = null; settings.planFlare = flareOn(); saveSettings(); refreshAll(); gameAfter(before, true);
+}
+// Flare entries are the record; settings.planFlare only mirrors them for older copies of the app.
+// A flare switched on before flare entries existed becomes one that starts today.
+function syncFlare() {
+  if (settings.planFlare && !flares().length) { entries.push({ ...newFlare(''), savedAt: new Date().toISOString() }); entries.sort(byWhen); store(entries); }
+  else if (!!settings.planFlare !== flareOn()) { settings.planFlare = flareOn(); saveSettings(); }
+}
 function weekStart(d = new Date()) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
-const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function weekDone() {
   const ws = isoDay(weekStart());
   return entries.filter(e => e.type === 'workout' && e.date >= ws && e.planSession);
 }
 function nextKey() { const done = new Set(weekDone().map(e => e.planSession)); return SESSIONS.find(k => !done.has(k)) || null; }
+// Raised tension or a spasm today or in the 2 days before it.
 function tensionWarning() {
-  const since = isoDay(new Date(Date.now() - 3 * 864e5));
-  const recent = entries.filter(e => e.date >= since);
-  const tense = recent.find(e => e.type === 'daily' && ['Moderate', 'Strong'].includes(e.tension));
-  const ep = recent.find(e => e.type === 'episode');
-  return ep ? `Spasm episode logged on ${ep.date}.` : tense ? `Tension logged as ${tense.tension.toLowerCase()} on ${tense.date}.` : '';
+  const recent = entries.filter(e => e.date >= addDays(today(), -2) && e.date <= today());
+  const ep = recent.filter(e => e.type === 'episode').pop();
+  const tense = recent.filter(e => e.type === 'daily' && ['Moderate', 'Strong'].includes(e.tension)).pop();
+  const day = d => d === today() ? 'today' : `on ${niceDate(d)}`;
+  return ep ? `Spasm logged ${day(ep.date)}.` : tense ? `Tension logged as ${tense.tension.toLowerCase()} ${day(tense.date)}.` : '';
 }
+// Same points either way, so the choice is about the back and nothing else. s = the session that was about to start, if any.
+function offerRecovery(s, done) {
+  const flareSession = () => { if (!entries.some(e => e.type === 'workout' && e.date === today())) startSession(FLARE); };
+  ask('Tension is up. Make today a recovery day?', '<p class="hint" style="font-size:15px">Same points as training.</p>', [
+    { label: 'Recovery day', cls: 'primary', fn: () => { const before = gameBefore(); putEntry(newFlare(today())); done?.('recovery'); gameAfter(before, true); flareSession(); } },
+    { label: 'Flare mode', fn: () => { setFlare(true); done?.('flare'); flareSession(); } },
+    { label: 'Train anyway', fn: () => { done?.('train'); if (s) startSession(s); } },
+  ], () => done?.('train'));
+}
+const requestStart = s => SESSIONS.includes(s.key) && !recovering() && tensionWarning() ? offerRecovery(s) : startSession(s);
 
 // ----- rendering
 function describe(x) {
@@ -129,39 +163,42 @@ function sessionHtml(s) {
 const routine = s => s.stretchOnly ? [catCamel(), ...stretches(false)] : [catCamel(), ...big3(phase(), !!s.flare), ...s.strength, ...stretches(!!s.flare)];
 let shownKey = null;
 function renderPlan() {
-  const p = phase(), flare = flareMode();
-  $('#plan-phase').value = String(p); $('#plan-flare').checked = flare;
+  const p = phase(), flare = recovering();
+  $('#plan-phase').value = String(p); $('#plan-flare').checked = flareOn();
   const done = weekDone(), doneKeys = new Set(done.map(e => e.planSession));
-  const doneToday = done.find(e => e.date === isoDay(new Date()));
-  $('#plan-week').innerHTML = SESSIONS.map(k => `<button type="button" class="dot ${doneKeys.has(k) ? 'done' : ''} ${shownKey === k ? 'sel' : ''}" data-k="${k}">${k}</button>`).join('') +
-    `<span class="hint" style="margin-left:6px">${SESSIONS.filter(k => doneKeys.has(k)).length}/5 this week${done.some(e => e.planSession === 'F') ? ' · flare sessions logged' : ''}</span>`;
+  const doneToday = done.find(e => e.date === today());
+  $('#plan-week').innerHTML = SESSIONS.map(k => `<button type="button" class="dot ${doneKeys.has(k) ? 'done' : ''} ${shownKey === k ? 'sel' : ''}" data-k="${k}" aria-label="Session ${k}${doneKeys.has(k) ? ', done' : ''}">${k}</button>`).join('') +
+    `<span class="hint" style="margin-left:6px">${SESSIONS.filter(k => doneKeys.has(k)).length}/5 this week${done.some(e => e.planSession === 'F') ? ', plus flare sessions' : ''}</span>`;
   $$('#plan-week .dot').forEach(b => b.onclick = () => { shownKey = b.dataset.k; renderPlan(); });
   const warn = tensionWarning();
-  $('#plan-warn').innerHTML = warn && !flare ? `<div class="warnbox">${esc(warn)} Consider switching on flare mode for a couple of days.</div>` : '';
+  $('#plan-warn').innerHTML = warn && !flare ? `<div class="warnbox">${esc(warn)} Consider flare mode for a couple of days.</div>` : '';
   let s;
   if (flare) s = FLARE;
   else { const k = shownKey || nextKey(); s = k ? sessionDef(k, p) : null; }
-  $('#plan-title').textContent = flare ? 'Flare mode' : s ? `${shownKey ? 'Session' : (doneToday ? 'Done today. Next up:' : 'Today:')} ${s.key}, ${s.title}` : 'All 5 sessions done this week. Rest or take an easy walk.';
+  $('#plan-title').textContent = flare ? (flareOn() ? 'Flare mode' : 'Recovery day') : s ? `${shownKey ? 'Session' : (doneToday ? 'Done today. Next up:' : 'Today:')} ${s.key}, ${s.title}` : 'All 5 sessions done this week. Rest or take an easy walk.';
   $('#plan-body').innerHTML = s ? sessionHtml(s) : '';
   $('#plan-start').style.display = s ? '' : 'none';
-  $('#plan-start').onclick = () => startSession(s);
+  $('#plan-start').onclick = () => requestStart(s);
+  $('#plan-details').hidden = !s; $('#plan-stretch').hidden = flare; $('#plan-next').hidden = !shownKey;
 }
+let loadedForm = ''; // the form as a session filled it in, so an untouched one can be swapped without asking
 function startSession(s) {
   const r = $('#v-workout');
-  editingId = null; // a new session, even if an old workout was open for editing
+  if (!leaveEdit()) return; // a new session, even if an old workout was open for editing
+  if (formDirty('workout') && formText('workout') !== loadedForm && !confirm('Replace the workout you have started filling in?')) return;
+  if (view !== 'workout') openView('workout');
   resetWorkout(); setSeg(r, 'activity', s.activity);
   $('#w-min').value = s.minutes; $('#w-plan').value = s.key;
   routine(s).forEach(x => exRow(x, 'targets'));
   $('#w-notes').value = s.stretchOnly ? 'Stretch routine' : `Plan session ${s.key}${s.key === 'F' ? '' : `, phase ${phase()}`}`;
-  syncGym(); $('#save-workout').textContent = `Save session ${s.key}`;
+  syncGym(); $('#save-workout').textContent = s.stretchOnly ? 'Save stretching' : `Save session ${s.key}`; loadedForm = formText('workout');
   document.querySelector('#workout-form').scrollIntoView({ behavior: 'smooth' });
   toast('Session loaded. Adjust anything, then save.');
 }
 $('#plan-phase').onchange = () => { settings.planPhase = $('#plan-phase').value; saveSettings(); renderPlan(); };
-$('#plan-flare').onchange = () => { settings.planFlare = $('#plan-flare').checked; saveSettings(); shownKey = null; renderPlan(); };
+$('#plan-flare').onchange = () => setFlare($('#plan-flare').checked);
 $('#plan-next').onclick = () => { shownKey = null; renderPlan(); };
 $('#plan-stretch').onclick = () => {
   $('#plan-title').textContent = 'Stretch and mobility only'; $('#plan-body').innerHTML = sessionHtml(STRETCH_ONLY);
-  $('#plan-start').style.display = ''; $('#plan-start').onclick = () => startSession(STRETCH_ONLY);
+  $('#plan-details').hidden = $('#plan-next').hidden = false; $('#plan-start').style.display = ''; $('#plan-start').onclick = () => startSession(STRETCH_ONLY);
 };
-renderPlan();

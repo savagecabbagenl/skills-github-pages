@@ -1,7 +1,7 @@
 // ---------- Encrypted Dropbox sync ----------
 // Your data is encrypted on the device (AES-256-GCM, key from your passphrase via PBKDF2-SHA256) and stored as one file
 // in this app's private Dropbox app folder. Dropbox only ever sees ciphertext. Each device merges on open and after changes.
-// Uses globals: $, $$, esc, entries, store, foodLib, saveLib, settings, saveSettings, toast, render, renderFood, renderPlan.
+// Uses globals: $, $$, esc, entries, store, setLS, foodLib, settings, toast, refreshAll.
 
 const SYNC_KEY = 'healthlog.sync';           // device-only: app key, tokens, derived key, last-sync snapshot
 const SYNC_PATH = '/healthlog-data.enc';
@@ -134,19 +134,21 @@ async function syncNow(manual) {
       const remote = remoteFile ? await decryptObj(remoteFile.text, key) : { entries: [], foodLib: {}, settings: {} };
       const m = mergeAll(remote);
       // apply locally
-      entries = m.entries; store(entries, true);
-      foodLib = m.foodLib; localStorage.setItem(FOODLIB_KEY, JSON.stringify(foodLib));
-      settings = m.settings; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      entries = m.entries; const kept = store(entries, true);
+      foodLib = m.foodLib; setLS(FOODLIB_KEY, JSON.stringify(foodLib));
+      settings = m.settings; setLS(SETTINGS_KEY, JSON.stringify(settings));
       // Remember exactly what is uploaded: anything saved while the upload runs must not look "already synced".
       const sentIds = entries.map(e => e.id), sentFoods = Object.keys(foodLib);
       const text = await encryptObj({ entries, foodLib, settings, savedBy: navigator.userAgent.slice(0, 60), savedAt: new Date().toISOString() }, key, sync.salt);
       const up = await dbxUpload(text, remoteFile?.rev);
       if (up.conflict) continue; // someone else wrote in between: download and merge again
-      sync.lastIds = sentIds; sync.lastFoods = sentFoods; sync.lastSync = new Date().toISOString(); saveSync();
+      // If this device is full and could not store the merged log, keep the old snapshot: next time the missing entries must look new, not deleted.
+      if (kept) { sync.lastIds = sentIds; sync.lastFoods = sentFoods; }
+      sync.lastSync = new Date().toISOString(); saveSync();
       break;
     }
     refreshAll();
-    syncStatus(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${entries.length} entries`);
+    syncStatus(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${entries.length} entries`);
     if (manual) toast('Synced');
   } catch (e) {
     syncStatus(`Not synced: ${e.message || e}`);
@@ -154,12 +156,6 @@ async function syncNow(manual) {
   } finally {
     syncing = false; if (again) { again = false; setTimeout(syncNow, 500); }
   }
-}
-function refreshAll() {
-  try { render(); } catch { }
-  try { if (typeof renderFood === 'function') renderFood(); } catch { }
-  try { if (typeof renderPlan === 'function') renderPlan(); } catch { }
-  try { if (typeof loadProfileForm === 'function') loadProfileForm(); } catch { }
 }
 // Called after any local save; batches changes into one sync a few seconds later.
 window.afterSave = () => { if (!sync.on) return; clearTimeout(timer); timer = setTimeout(syncNow, 4000); syncStatus('Changes waiting to sync…'); };

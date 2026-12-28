@@ -1,14 +1,14 @@
 // ---------- Food / calorie tracker ----------
-// Uses globals from index.html: $, $$, esc, entries, upsert, store, toast, today, render.
+// Uses globals from index.html: $, $$, esc, entries, putEntry, removeEntry, store, setLS, toast, today, addDays, refreshAll.
 // Food search: Open Food Facts (packaged foods, barcodes; free, no key) and USDA FoodData Central (generic foods; DEMO_KEY or your own key).
-// Only the search words or barcode are sent to those services. Your log stays on this phone.
+// Only the search words or barcode are sent to those services. Nothing else about your log is.
 
 const FOODLIB_KEY = 'healthlog.foods';
 const SETTINGS_KEY = 'healthlog.settings';
 let foodLib = (() => { try { return JSON.parse(localStorage.getItem(FOODLIB_KEY)) || {}; } catch { return {}; } })();
 let settings = (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; } })();
-const saveLib = () => { localStorage.setItem(FOODLIB_KEY, JSON.stringify(foodLib)); if (window.afterSave) window.afterSave(); };
-const saveSettings = () => { settings._ts = Date.now(); localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); if (window.afterSave) window.afterSave(); };
+const saveLib = () => { setLS(FOODLIB_KEY, JSON.stringify(foodLib)); if (window.afterSave) window.afterSave(); };
+const saveSettings = () => { settings._ts = Date.now(); dataVer++; setLS(SETTINGS_KEY, JSON.stringify(settings)); if (window.afterSave) window.afterSave(); };
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 const r0 = n => Math.round(n || 0), r1 = n => Math.round((n || 0) * 10) / 10;
 let foodDate = today();
@@ -80,7 +80,7 @@ async function usdaSearch(q) {
     const j = await getJSON(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(key)}&query=${encodeURIComponent(q)}&pageSize=15&dataType=${encodeURIComponent('Survey (FNDDS),Foundation,SR Legacy')}`);
     return (j.foods || []).map(fromUSDA).filter(Boolean);
   } catch (e) {
-    if (e.rate || (e.fatal && !settings.usdaKey)) throw new Error(settings.usdaKey ? 'USDA is limiting searches right now. Try again in a minute.' : 'USDA search limit reached on the shared demo key. Add your own free key in My targets and profile (takes 1 minute).');
+    if (e.rate || (e.fatal && !settings.usdaKey)) throw new Error(settings.usdaKey ? 'USDA is limiting searches right now. Try again in a minute.' : 'USDA search limit reached on the shared demo key. Add your own free key in Settings (takes 1 minute).');
     throw new Error('USDA didn\'t respond.');
   }
 }
@@ -90,40 +90,54 @@ function foodDayEntries(d) { return entries.filter(e => e.type === 'food' && e.d
 function sumFood(list) { return list.reduce((s, e) => ({ kcal: s.kcal + (e.kcal || 0), p: s.p + (e.p || 0), c: s.c + (e.c || 0), f: s.f + (e.f || 0), fib: s.fib + (e.fib || 0) }), { kcal: 0, p: 0, c: 0, f: 0, fib: 0 }); }
 
 // ----- Targets
-function latestWeight(upTo) {
-  const ws = entries.filter(e => (e.type === 'weight' || (e.type === 'healthday' && e.weightKg != null)) && (!upTo || e.date <= upTo))
-    .map(e => ({ date: e.date, kg: +(e.kg ?? e.weightKg) })).sort((x, y) => x.date.localeCompare(y.date));
-  return ws.length ? ws[ws.length - 1].kg : null;
+// Weights, Health days and goals sorted by date, rebuilt only when something changed. The game asks for targets on every logged day.
+let idx = null, idxVer = -1, targetCache = {};
+function index() {
+  if (idx && idxVer === dataVer) return idx;
+  const date = (a, b) => a.date.localeCompare(b.date);
+  idx = { weights: entries.filter(e => e.type === 'weight' || (e.type === 'healthday' && e.weightKg != null)).map(e => ({ date: e.date, kg: +(e.kg ?? e.weightKg) })).filter(w => w.kg > 0).sort(date),
+    active: entries.filter(e => e.type === 'healthday' && e.activeKcal != null).map(e => ({ date: e.date, kcal: +e.activeKcal })).sort(date),
+    goals: entries.filter(e => e.type === 'goals').sort(date) };
+  idxVer = dataVer; targetCache = {};
+  return idx;
 }
+const lastUpTo = (list, d) => { for (let i = list.length - 1; i >= 0; i--) if (!d || list[i].date <= d) return list[i]; return null; };
+const latestWeight = upTo => lastUpTo(index().weights, upTo)?.kg ?? null;
 function avgActive(d) {
-  const since = new Date(new Date(d + 'T12:00') - 7 * 864e5).toISOString().slice(0, 10);
-  const v = entries.filter(e => e.type === 'healthday' && e.activeKcal != null && e.date > since && e.date <= d).map(e => +e.activeKcal);
+  const since = addDays(d, -7), v = index().active.filter(a => a.date > since && a.date <= d).map(a => a.kcal);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 }
-// Returns {kcal, p, c, f, fib, why} or null if the profile is incomplete.
+// The profile and goals in force on a date: the latest saved on or before it, else the earliest one, else today's settings.
+const goalsFor = d => { const g = index().goals; return lastUpTo(g, d) || g[0] || settings; };
+// {kcal, p, c, f, fib, why} or null if the profile is incomplete.
 function targets(d) {
-  const kg = +settings.weight || latestWeight(d), cm = +settings.height, age = +settings.age;
+  index(); if (d in targetCache) return targetCache[d];
+  return targetCache[d] = computeTargets(d);
+}
+const targetsFor = targets;
+function computeTargets(d) {
+  const S = goalsFor(d), kg = latestWeight(d) ?? +(S.weight || settings.weight || 0), cm = +S.height, age = +S.age;
   let t = null;
   if (kg && cm && age) {
-    const bmr = 10 * kg + 6.25 * cm - 5 * age + (settings.sex === 'f' ? -161 : 5);
-    const act = +(settings.activity || 1.2);
+    const bmr = 10 * kg + 6.25 * cm - 5 * age + (S.sex === 'f' ? -161 : 5);
+    const act = +(S.activity || 1.2);
     let exercise, exWhy;
-    if (settings.useHealth) {
-      const hd = entries.find(e => e.type === 'healthday' && e.date === d);
-      const a = hd?.activeKcal != null ? +hd.activeKcal : avgActive(d);
-      exercise = a ?? 250; exWhy = hd?.activeKcal != null ? `${r0(exercise)} kcal exercise today (Health)` : a != null ? `${r0(exercise)} kcal exercise (7-day Health average)` : '250 kcal exercise (no Health data yet)';
-    } else { exercise = 250; exWhy = '~250 kcal/day for the 5-day plan'; }
-    const goalAdj = +(settings.goal ?? 0);
-    const floor = settings.sex === 'f' ? 1200 : 1500;
+    if (S.useHealth) {
+      const hd = index().active.find(a => a.date === d);
+      const a = hd ? hd.kcal : avgActive(d);
+      exercise = a ?? 250; exWhy = hd ? `${r0(exercise)} kcal exercise that day (Health)` : a != null ? `${r0(exercise)} kcal exercise (7-day Health average)` : '250 kcal exercise (no Health data yet)';
+    } else { exercise = 250; exWhy = 'about 250 kcal a day for the 5-day plan'; }
+    const goalAdj = +(S.goal ?? 0);
+    const floor = S.sex === 'f' ? 1200 : 1500;
     const kcal = Math.max(floor, Math.round((bmr * act + exercise + goalAdj) / 10) * 10);
-    const p = Math.round(kg * +(settings.proteinPerKg || 1.6));
+    const p = Math.round(kg * +(S.proteinPerKg || 1.6));
     const f = Math.round(kcal * 0.28 / 9);
     const c = Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4));
     const fib = Math.max(30, Math.round(kcal / 1000 * 14));
     const bmi = kg / Math.pow(cm / 100, 2);
-    t = { kcal, p, c, f, fib, why: `BMR ${r0(bmr)} × ${act} activity + ${exWhy}${goalAdj ? ` ${goalAdj > 0 ? '+' : '−'} ${Math.abs(goalAdj)} for your goal` : ''} = ${kcal} kcal. Protein ${settings.proteinPerKg || 1.6} g/kg at ${r1(kg)} kg, fat 28% of calories, carbs the rest, fibre 14 g per 1000 kcal (at least 30). BMI ${r1(bmi)}.` };
+    t = { kcal, p, c, f, fib, why: `BMR ${r0(bmr)} × ${act} activity + ${exWhy}${goalAdj ? ` ${goalAdj > 0 ? '+' : '-'} ${Math.abs(goalAdj)} for your goal` : ''} = ${kcal} kcal. Protein ${S.proteinPerKg || 1.6} g/kg at ${r1(kg)} kg, fat 28% of calories, carbs the rest, fibre 14 g per 1000 kcal (at least 30). BMI ${r1(bmi)}.` };
   }
-  const o = { kcal: +settings.kcalGoal, p: +settings.proteinGoal, c: +settings.carbGoal, f: +settings.fatGoal };
+  const o = { kcal: +S.kcalGoal, p: +S.proteinGoal, c: +S.carbGoal, f: +S.fatGoal };
   if (Object.values(o).some(Boolean)) {
     t = t || { kcal: 0, p: 0, c: 0, f: 0, fib: 30, why: '' };
     Object.entries(o).forEach(([k, v]) => { if (v) t[k] = v; });
@@ -134,8 +148,8 @@ function targets(d) {
 function macroRow(label, got, goal, unit, overIsBad = true) {
   const pct = goal ? Math.min(100, got / goal * 100) : 0;
   const over = goal && got > goal * 1.05;
-  const color = !goal ? 'var(--line)' : over && overIsBad ? 'hsl(0,70%,45%)' : got >= goal * 0.9 ? 'hsl(120,55%,40%)' : 'var(--accent2)';
-  return `<div class="mrow"><span>${label}</span><div class="bar"><div style="width:${pct}%;background:${color}"></div></div>
+  const color = !goal ? 'var(--line)' : over && overIsBad ? 'var(--slip)' : got >= goal * 0.9 ? 'var(--good)' : 'var(--accent2)';
+  return `<div class="mrow"><span>${label}</span><div class="bar" aria-hidden="true"><div style="width:${pct}%;background:${color}"></div></div>
     <span><b>${r0(got)}</b>${goal ? `<span class="hint"> / ${r0(goal)}${unit}</span>` : unit}</span></div>`;
 }
 
@@ -146,37 +160,38 @@ function renderFood() {
   const hd = entries.find(e => e.type === 'healthday' && e.date === foodDate);
   $('#f-summary').innerHTML = `
     <div class="stats">
-      <div class="stat"><div class="v">${r0(tot.kcal)}${t ? `<span class="hint"> / ${t.kcal}</span>` : ''}</div><div class="k">kcal eaten${t ? ` · ${r0(t.kcal - tot.kcal)} ${t.kcal - tot.kcal >= 0 ? 'left' : 'over'}` : ''}</div></div>
-      <div class="stat"><div class="v">${r0(tot.p)}${t ? `<span class="hint"> / ${t.p}</span>` : ''} g</div><div class="k">protein</div></div>
+      <div class="stat"><div class="v">${r0(tot.kcal)}${t?.kcal ? `<span class="hint"> / ${t.kcal}</span>` : ''}</div><div class="k">kcal eaten${t?.kcal ? `, ${r0(Math.abs(t.kcal - tot.kcal))} ${t.kcal >= tot.kcal ? 'left' : 'over'}` : ''}</div></div>
+      <div class="stat"><div class="v">${r0(tot.p)}${t?.p ? `<span class="hint"> / ${t.p}</span>` : ''} g</div><div class="k">protein</div></div>
     </div>
-    ${macroRow('kcal', tot.kcal, t?.kcal, '')}
+    ${macroRow('Energy', tot.kcal, t?.kcal, ' kcal', false)}
     ${macroRow('Protein', tot.p, t?.p, ' g', false)}
     ${macroRow('Carbs', tot.c, t?.c, ' g')}
     ${macroRow('Fat', tot.f, t?.f, ' g')}
     ${macroRow('Fibre', tot.fib, t?.fib, ' g', false)}
-    ${t ? '' : `<div class="hint" style="margin-top:8px">Fill in <a href="#" id="f-open-profile">My targets and profile</a> below to get recommended calories and macros.</div>`}
-    ${hd?.activeKcal != null ? `<div class="hint" style="margin-top:6px">Active burn today: ${hd.activeKcal} kcal (Health)</div>` : ''}`;
-  const op = $('#f-open-profile'); if (op) op.onclick = ev => { ev.preventDefault(); $('#f-profile').open = true; $('#f-profile').scrollIntoView({ behavior: 'smooth' }); };
-  $('#f-explain').textContent = t?.why || '';
+    ${t ? '' : `<div class="hint" style="margin-top:8px">Fill in <a href="#" id="f-open-profile">your profile</a> in Settings to get recommended calories and macros.</div>`}
+    ${hd?.activeKcal != null ? `<div class="hint" style="margin-top:6px">Active burn: ${hd.activeKcal} kcal (Health)</div>` : ''}`;
+  const op = $('#f-open-profile'); if (op) op.onclick = ev => { ev.preventDefault(); if (show('settings')) $('#f-profile').open = true; };
+  $('#f-explain').textContent = targets(today())?.why || '';
   renderWeight(); renderLib();
   $('#f-meals').innerHTML = MEALS.map(m => {
     const items = list.filter(e => e.meal === m), mt = sumFood(items);
     return `<div class="meal"><div class="mealhead"><b>${m}</b><span class="hint">${r0(mt.kcal)} kcal</span></div>
-      ${items.map(e => `<div class="fitem" data-id="${e.id}"><div><div>${esc(e.name)}</div><div class="hint">${esc(e.brand ? e.brand + ' · ' : '')}${esc(e.amountText || '')}</div></div>
-        <div class="kc">${r0(e.kcal)}</div><button class="x" data-del="${e.id}" type="button">×</button></div>`).join('')}
+      ${items.map(e => `<div class="fitem" data-id="${esc(e.id)}"><div><div>${esc(e.name)}</div><div class="hint">${esc(e.brand ? e.brand + ' · ' : '')}${esc(e.amountText || '')}</div></div>
+        <div class="kc">${r0(e.kcal)}</div><button class="x" data-del="${esc(e.id)}" type="button" aria-label="Delete ${esc(e.name)}">×</button></div>`).join('')}
       <div class="row"><button type="button" class="ghost" data-add="${m}">+ Add food</button><button type="button" class="ghost" data-copy="${m}">Copy from yesterday</button></div></div>`;
   }).join('');
   $$('#f-meals [data-add]').forEach(b => b.onclick = () => openFoodSearch(b.dataset.add));
-  $$('#f-meals [data-del]').forEach(b => b.onclick = () => { entries = entries.filter(x => x.id !== b.dataset.del); store(entries); renderFood(); });
+  $$('#f-meals [data-del]').forEach(b => b.onclick = () => removeEntry(b.dataset.del, `${entries.find(x => x.id === b.dataset.del)?.name || 'Food'} deleted`));
   $$('#f-meals .fitem > div:first-child').forEach(d => d.onclick = () => { const e = entries.find(x => x.id === d.parentElement.dataset.id); if (e) openPortion(e.food || foodLib[e.foodId], e.meal, e); });
   $$('#f-meals [data-copy]').forEach(b => b.onclick = () => copyMeal(b.dataset.copy));
 }
 function copyMeal(meal) {
-  const y = new Date(foodDate + 'T12:00'); y.setDate(y.getDate() - 1); const yd = y.toISOString().slice(0, 10);
+  const yd = addDays(foodDate, -1);
   const items = foodDayEntries(yd).filter(e => e.meal === meal);
   if (!items.length) return toast(`No ${meal.toLowerCase()} logged on ${yd}`);
+  const before = gameBefore();
   items.forEach(e => entries.push({ ...e, id: crypto.randomUUID(), date: foodDate, when: undefined, savedAt: new Date().toISOString() }));
-  store(entries); renderFood(); toast(`Copied ${items.length} item${items.length > 1 ? 's' : ''}`);
+  entries.sort(byWhen); store(entries); refreshAll(); savedToast(`Copied ${items.length} item${items.length > 1 ? 's' : ''}`); gameAfter(before);
 }
 
 // ----- Search sheet
@@ -187,19 +202,19 @@ function openFoodSearch(meal) {
   $('#fs-q').value = ''; pendingQty = null; showLocalResults('');
   $('#food-search').classList.add('on'); document.body.style.overflow = 'hidden';
 }
-function closeFoodSearch() { stopScan(); $('#food-search').classList.remove('on'); document.body.style.overflow = ''; }
+function closeFoodSearch() { stopScan(); pendingQty = null; $('#food-search').classList.remove('on'); document.body.style.overflow = ''; }
 function libRecent() {
   const last = {}; entries.filter(e => e.type === 'food' && e.foodId).forEach(e => { last[e.foodId] = e.savedAt || e.date; });
   return Object.values(foodLib).sort((a, b) => (last[b.id] || '').localeCompare(last[a.id] || ''));
 }
 const isFav = f => !!foodLib[f.id]?.fav;
-const starBtn = (f, i) => `<button type="button" class="star ${isFav(f) ? 'on' : ''}" data-star="${i}" aria-label="Favourite">${isFav(f) ? '★' : '☆'}</button>`;
+const starBtn = (f, i) => `<button type="button" class="star ${isFav(f) ? 'on' : ''}" data-star="${i}" aria-label="Favourite" aria-pressed="${isFav(f)}">${isFav(f) ? '★' : '☆'}</button>`;
 function toggleFav(f) {
   foodLib[f.id] = { ...(foodLib[f.id] || f), fav: !isFav(f), _ts: Date.now() }; saveLib();
   toast(foodLib[f.id].fav ? `★ ${f.name} added to favourites` : `Removed from favourites`);
 }
 function resultRow(f, i) {
-  return `<div class="fres" data-i="${i}"><div><div>${esc(f.name)}</div><div class="hint">${esc([f.brand, f.source].filter(Boolean).join(' · '))}</div></div>
+  return `<div class="fres" data-i="${i}"><div><div>${esc(f.name)}</div><div class="hint">${esc([f.brand, f.source].filter(Boolean).join(', '))}</div></div>
     <div class="kc">${r0(f.per100.kcal)}<div class="hint">/100 g</div></div>${starBtn(f, i)}</div>`;
 }
 // Favourites first, then the rest of the library by most recently used.
@@ -219,7 +234,7 @@ function paintResults(groups) {
   $$('#fs-results .fres').forEach(d => d.onclick = () => openPortion(shownResults[+d.dataset.i], searchMeal));
   $$('#fs-results [data-retry]').forEach(b => b.onclick = () => retryFns[b.dataset.retry]?.());
   $$('#fs-results .star').forEach(b => b.onclick = ev => { ev.stopPropagation(); const f = shownResults[+b.dataset.star]; toggleFav(f);
-    b.classList.toggle('on', isFav(f)); b.textContent = isFav(f) ? '★' : '☆'; });
+    press(b, isFav(f)); b.textContent = isFav(f) ? '★' : '☆'; });
 }
 // "1 cup cucumber slices", "2 eggs", "150 g chicken": split the amount and unit off the search words.
 const NUMWORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, half: 0.5, '½': 0.5, '¼': 0.25, '¾': 0.75 };
@@ -278,6 +293,7 @@ async function runSearch() {
 }
 let retryFns = {};
 async function lookupBarcode(code) {
+  pendingQty = null;
   const known = Object.values(foodLib).find(f => f.code === code);
   if (known) return openPortion(known, searchMeal);
   toast('Looking up ' + code);
@@ -319,38 +335,41 @@ function openPortion(food, meal, editEntry) {
   if (!food) return toast('Food details missing');
   portionFood = food; portionMeal = meal; portionEdit = editEntry || null;
   $('#pf-name').textContent = food.name; paintPfStar(); $('#pf-sub').textContent = [food.brand, food.source].filter(Boolean).join(' · ');
-  const units = [{ label: 'grams', g: 1 }, ...food.servings];
+  const units = portionUnits();
   $('#pf-unit').innerHTML = units.map((u, i) => `<option value="${i}">${esc(u.label)}</option>`).join('');
   const last = editEntry || [...entries].reverse().find(e => e.type === 'food' && e.foodId === food.id);
   const pq = !editEntry && unitIndex(units, pendingQty);
   if (pq) { $('#pf-unit').value = pq.i; $('#pf-amt').value = pq.amount; }
   else if (last) { const ui = units.findIndex(u => u.label === last.unitLabel); $('#pf-unit').value = ui >= 0 ? ui : 0; $('#pf-amt').value = ui >= 0 ? last.amount : last.grams; }
-  else if (food.servings.length) { $('#pf-unit').value = 1; $('#pf-amt').value = 1; }
+  else if (food.servings?.length) { $('#pf-unit').value = 1; $('#pf-amt').value = 1; }
   else { $('#pf-unit').value = 0; $('#pf-amt').value = 100; }
   $('#pf-meal').innerHTML = MEALS.map(m => `<option ${m === meal ? 'selected' : ''}>${m}</option>`).join('');
   $('#pf-add').textContent = editEntry ? 'Update' : 'Add';
   portionCalc(); $('#portion').classList.add('on'); $('#portion-bg').classList.add('on');
 }
-function paintPfStar() { const b = $('#pf-star'); b.textContent = isFav(portionFood) ? '★' : '☆'; b.classList.toggle('on', isFav(portionFood)); }
+function paintPfStar() { const b = $('#pf-star'); b.textContent = isFav(portionFood) ? '★' : '☆'; press(b, isFav(portionFood)); }
 $('#pf-star').onclick = () => { toggleFav(portionFood); paintPfStar(); };
-function portionUnits() { return [{ label: 'grams', g: 1 }, ...portionFood.servings]; }
+function portionUnits() { return [{ label: 'grams', g: 1 }, ...(portionFood.servings || [])]; }
 function portionCalc() {
   const u = portionUnits()[+$('#pf-unit').value], amt = parseFloat(String($('#pf-amt').value).replace(',', '.')) || 0, g = amt * u.g, k = g / 100, n = portionFood.per100;
   const res = { grams: g, kcal: n.kcal * k, p: n.p * k, c: n.c * k, f: n.f * k, fib: n.fib * k };
-  $('#pf-out').innerHTML = `<b>${r0(res.kcal)} kcal</b> · P ${r1(res.p)} g · C ${r1(res.c)} g · F ${r1(res.f)} g${u.g !== 1 ? ` <span class="hint">(${r0(g)} g)</span>` : ''}`;
+  $('#pf-out').innerHTML = `<b>${r0(res.kcal)} kcal</b>, P ${r1(res.p)} g, C ${r1(res.c)} g, F ${r1(res.f)} g${u.g !== 1 ? ` <span class="hint">(${r0(g)} g)</span>` : ''}`;
   return { ...res, amount: amt, unitLabel: u.label };
 }
-function closePortion() { $('#portion').classList.remove('on'); $('#portion-bg').classList.remove('on'); }
+// The typed amount ("3 eggs") lasts only as long as the search it was typed in.
+function closePortion() { if (!$('#food-search').classList.contains('on')) pendingQty = null; $('#portion').classList.remove('on'); $('#portion-bg').classList.remove('on'); }
 function addPortion() {
   const r = portionCalc(); if (!r.grams) return toast('Enter an amount');
-  const f = portionFood; foodLib[f.id] = { ...f, fav: !!foodLib[f.id]?.fav, _ts: Date.now() }; saveLib();
+  const f = portionFood;
+  // Photo estimates are one-offs: they join the library only when asked to.
+  if (!String(f.id).startsWith('est:') || foodLib[f.id]) { foodLib[f.id] = { ...f, fav: !!foodLib[f.id]?.fav, _ts: Date.now() }; saveLib(); }
   const meal = $('#pf-meal').value;
-  const e = { id: portionEdit?.id || crypto.randomUUID(), type: 'food', date: portionEdit?.date || foodDate, meal, savedAt: new Date().toISOString(),
+  const e = { ...portionEdit, id: portionEdit?.id || crypto.randomUUID(), type: 'food', date: portionEdit?.date || foodDate, meal,
     foodId: f.id, food: { ...f }, name: f.name, brand: f.brand, source: f.source, amount: r.amount, unitLabel: r.unitLabel,
     amountText: r.unitLabel === 'grams' ? `${r1(r.amount)} g` : `${r1(r.amount)} × ${r.unitLabel}`, grams: r1(r.grams),
     kcal: r1(r.kcal), p: r1(r.p), c: r1(r.c), f: r1(r.f), fib: r1(r.fib) };
-  const i = entries.findIndex(x => x.id === e.id); if (i >= 0) entries[i] = e; else entries.push(e);
-  store(entries); closePortion(); closeFoodSearch(); renderFood(); toast(`${portionEdit ? 'Updated' : 'Added'} ${r0(r.kcal)} kcal`);
+  const edited = !!portionEdit, before = gameBefore();
+  putEntry(e); closePortion(); closeFoodSearch(); savedToast(`${edited ? 'Updated' : 'Added'} ${r0(r.kcal)} kcal`); gameAfter(before);
 }
 
 // ----- Custom food
@@ -401,8 +420,12 @@ $('#lib-custom').onclick = () => { searchMeal = defaultMeal(); openCustom(''); }
 
 // ----- Wire up
 $('#f-date').onchange = () => { foodDate = $('#f-date').value || today(); renderFood(); };
-$('#f-prev').onclick = () => { const d = new Date(foodDate + 'T12:00'); d.setDate(d.getDate() - 1); foodDate = d.toISOString().slice(0, 10); renderFood(); };
-$('#f-next').onclick = () => { const d = new Date(foodDate + 'T12:00'); d.setDate(d.getDate() + 1); foodDate = d.toISOString().slice(0, 10); renderFood(); };
+$('#f-prev').onclick = () => { foodDate = addDays(foodDate, -1); renderFood(); };
+$('#f-next').onclick = () => { foodDate = addDays(foodDate, 1); renderFood(); };
+$('#f-add').onclick = () => openFoodSearch(defaultMeal());
+$('#f-photo').onclick = () => openPhoto(defaultMeal());
+$('#fs-photo').onclick = () => { const m = searchMeal; closeFoodSearch(); openPhoto(m); };
+function openPhoto(meal) { if (window.Photo?.open) window.Photo.open({ date: foodDate, meal }); else toast('Photo estimates are not ready yet'); }
 let qTimer; $('#fs-q').oninput = () => { clearTimeout(qTimer); searchSeq++; const q = $('#fs-q').value.trim(); pendingQty = parseQty(q).qty; showLocalResults(q); };
 $('#fs-q').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('#fs-q').blur(); runSearch(); } };
 $('#fs-go').onclick = runSearch;
@@ -414,19 +437,40 @@ $('#pf-amt').oninput = portionCalc; $('#pf-unit').onchange = portionCalc;
 $('#pf-add').onclick = addPortion; $('#pf-cancel').onclick = closePortion; $('#portion-bg').onclick = closePortion;
 $('#cf-save').onclick = saveCustom; $('#cf-cancel').onclick = () => { $('#custom').classList.remove('on'); $('#custom-bg').classList.remove('on'); };
 $('#custom-bg').onclick = $('#cf-cancel').onclick;
+// Fields changed but not yet saved. A sync that lands while you type leaves them alone.
+const profileTyped = new Set();
+$('#f-profile').addEventListener('input', ev => profileTyped.add(ev.target.id));
 function loadProfileForm() {
-  $('#pf-sex').value = settings.sex || 'm'; $('#pf-age').value = settings.age || ''; $('#pf-height').value = settings.height || '';
-  $('#pf-weight').value = settings.weight || ''; $('#pf-weight').placeholder = latestWeight() ? `${latestWeight()} (from weight log)` : 'or use the weight log';
-  $('#pf-activity').value = settings.activity || '1.2'; $('#pf-usehealth').checked = !!settings.useHealth;
-  $('#pf-goal').value = settings.goal ?? '0'; $('#pf-protein').value = settings.proteinPerKg || '1.6';
-  $('#f-goal').value = settings.kcalGoal || ''; $('#f-pgoal').value = settings.proteinGoal || ''; $('#f-cgoal').value = settings.carbGoal || ''; $('#f-fgoal').value = settings.fatGoal || '';
-  $('#f-usda').value = settings.usdaKey || '';
+  const set = (id, v) => { if (!profileTyped.has(id)) { const el = $('#' + id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; } };
+  const kg = latestWeight();
+  $('#pf-weight').placeholder = kg ? `${kg} (from weight log)` : 'or use the weight log';
+  set('pf-sex', settings.sex || 'm'); set('pf-age', settings.age || ''); set('pf-height', settings.height || ''); set('pf-weight', settings.weight || '');
+  set('pf-activity', settings.activity || '1.2'); set('pf-usehealth', settings.useHealth);
+  set('pf-goal', settings.goal ?? '0'); set('pf-protein', settings.proteinPerKg || '1.6');
+  set('pf-goalkg', settings.goalKg || ''); set('pf-sessions', settings.weeklySessions || '5');
+  set('f-goal', settings.kcalGoal || ''); set('f-pgoal', settings.proteinGoal || ''); set('f-cgoal', settings.carbGoal || ''); set('f-fgoal', settings.fatGoal || '');
+  set('f-usda', settings.usdaKey || '');
 }
+// What a goals entry keeps, so that changing a goal later never changes how past days are judged.
+const GOAL_FIELDS = ['sex', 'age', 'height', 'weight', 'activity', 'useHealth', 'goal', 'proteinPerKg', 'kcalGoal', 'proteinGoal', 'carbGoal', 'fatGoal', 'goalKg', 'weeklySessions'];
+const goalsSnapshot = (date, from) => { const e = { id: `goals:${date}`, type: 'goals', date }; GOAL_FIELDS.forEach(k => e[k] = from[k] ?? ''); e.weeklySessions = +from.weeklySessions || 5; return e; };
 $('#f-save-settings').onclick = () => {
+  const goalKg = parseFloat(String($('#pf-goalkg').value).replace(',', '.')) || '', cm = +$('#pf-height').value;
+  if (goalKg) {
+    if (!(cm > 100 && cm < 250)) return toast('Add your height in cm to set a goal weight');
+    const min = Math.ceil(18.5 * Math.pow(cm / 100, 2) * 10) / 10;
+    if (goalKg < min) return toast(`Goal weight must be ${min} kg or more (BMI 18.5)`);
+    if (goalKg > 400) return toast('Enter the goal weight in kg');
+  }
+  const before = gameBefore();
+  // First save under the new scheme: record the old profile from the start of the log, so past days keep their targets.
+  const first = entries.reduce((a, e) => e.date && (!a || e.date < a) ? e.date : a, '');
+  if (!entries.some(e => e.type === 'goals') && first && first < today() && (settings.height || settings.kcalGoal || settings.proteinGoal)) entries.push({ ...goalsSnapshot(first, settings), savedAt: new Date().toISOString() });
   Object.assign(settings, { sex: $('#pf-sex').value, age: $('#pf-age').value, height: $('#pf-height').value, weight: $('#pf-weight').value,
-    activity: $('#pf-activity').value, useHealth: $('#pf-usehealth').checked, goal: $('#pf-goal').value, proteinPerKg: $('#pf-protein').value,
+    activity: $('#pf-activity').value, useHealth: $('#pf-usehealth').checked, goal: $('#pf-goal').value, proteinPerKg: $('#pf-protein').value, goalKg, weeklySessions: +$('#pf-sessions').value,
     kcalGoal: $('#f-goal').value, proteinGoal: $('#f-pgoal').value, carbGoal: $('#f-cgoal').value, fatGoal: $('#f-fgoal').value, usdaKey: $('#f-usda').value.trim() });
-  saveSettings(); renderFood(); toast('Saved'); $('#f-profile').open = false; window.scrollTo({ top: 0, behavior: 'smooth' });
+  profileTyped.clear(); saveSettings(); putEntry(goalsSnapshot(today(), settings));
+  $('#f-profile').open = false; window.scrollTo(0, 0); savedToast('Saved'); gameAfter(before);
 };
 // ----- Weight log
 function renderWeight() {
@@ -439,14 +483,13 @@ function renderWeight() {
   const shifted = pts.map(p => ({ x: p.x, y: r1(p.y - lo) }));
   const last7 = pts.filter(p => p.x >= 53), first7 = pts.filter(p => p.x < 7);
   const av = a => a.reduce((s, p) => s + p.y, 0) / a.length;
-  const change = last7.length && first7.length && pts.length > 2 ? ` · change over 60 days ${av(last7) - av(first7) > 0 ? '+' : ''}${r1(av(last7) - av(first7))} kg` : '';
-  $('#wt-trend').innerHTML = spark(shifted, hi - lo, '#6a4fb3', `Weight, ${r1(lo)}–${r1(hi)} kg range`).replace(/latest <b>[^<]*<\/b>/, `latest <b>${pts[pts.length - 1].y} kg</b>${last7.length ? ` · 7-day average ${r1(av(last7))} kg` : ''}${change}`);
+  const change = last7.length && first7.length && pts.length > 2 ? `, change over 60 days ${av(last7) - av(first7) > 0 ? '+' : ''}${r1(av(last7) - av(first7))} kg` : '';
+  $('#wt-trend').innerHTML = spark(shifted, hi - lo, 'var(--recover)', `Weight, ${r1(lo)} to ${r1(hi)} kg range`).replace(/latest <b>[^<]*<\/b>/, `latest <b>${pts[pts.length - 1].y} kg</b>${last7.length ? `, 7-day average ${r1(av(last7))} kg` : ''}${change}`);
 }
 $('#wt-save').onclick = () => {
   const kg = parseFloat(String($('#wt-kg').value).replace(',', '.')); if (!(kg > 20 && kg < 400)) return toast('Enter weight in kg');
   const d = foodDate; const ex = entries.find(e => e.type === 'weight' && e.date === d);
-  if (ex) { ex.kg = kg; ex.savedAt = new Date().toISOString(); } else entries.push({ id: crypto.randomUUID(), type: 'weight', date: d, kg, savedAt: new Date().toISOString() });
-  store(entries); $('#wt-kg').value = ''; renderFood(); loadProfileForm(); toast(`Logged ${kg} kg for ${d}`);
+  const before = gameBefore();
+  putEntry(ex ? { ...ex, kg } : { id: crypto.randomUUID(), type: 'weight', date: d, kg });
+  $('#wt-kg').value = ''; savedToast(`Logged ${kg} kg for ${d}`); gameAfter(before);
 };
-loadProfileForm();
-renderFood();
