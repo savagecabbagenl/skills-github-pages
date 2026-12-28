@@ -6,146 +6,114 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Health Log">
-<meta name="theme-color" content="#1f3a5f">
+<meta name="theme-color" content="#EDF1F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C1320" media="(prefers-color-scheme: dark)">
+<!-- Every host the app may contact: Dropbox sync, food search, and photo estimates with your own key. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com https://api.nal.usda.gov https://world.openfoodfacts.org https://search.openfoodfacts.org https://api.anthropic.com">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <title>Health Log</title>
-<style>
-  :root { --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --muted:#667; --accent:#1f3a5f; --accent2:#2f6fb0; --line:#dde1e6; --warn:#b3261e; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#111418; --card:#1b1f25; --ink:#e8eaed; --muted:#9aa0a6; --accent:#8ab4f8; --accent2:#8ab4f8; --line:#2c323a; --warn:#f28b82; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; font:16px/1.4 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--ink);
-         padding: env(safe-area-inset-top) 0 calc(70px + env(safe-area-inset-bottom)); }
-  header { padding:14px 16px 6px; }
-  h1 { font-size:22px; margin:0; }
-  .sub { color:var(--muted); font-size:13px; }
-  .card { background:var(--card); margin:12px; padding:14px; border-radius:14px; border:1px solid var(--line); }
-  h2 { font-size:16px; margin:0 0 10px; }
-  label { display:block; font-size:14px; color:var(--muted); margin:12px 0 6px; }
-  input[type=number], input[type=datetime-local], input[type=text], input[type=search], input[type=date], textarea, select {
-    width:100%; font-size:16px; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
-  textarea { min-height:70px; }
-  .seg { display:flex; flex-wrap:wrap; gap:6px; }
-  .seg button { flex:1 1 auto; min-width:56px; padding:10px 8px; border-radius:10px; border:1px solid var(--line);
-                background:var(--bg); color:var(--ink); font-size:15px; }
-  .seg button.on { background:var(--accent2); color:#fff; border-color:var(--accent2); }
-  .seg button.rated { border-color:var(--c); box-shadow: inset 0 -4px 0 var(--c); }
-  .seg button.rated.on { background:var(--c); border-color:var(--c); color:var(--ct); box-shadow:none; }
-  .scale button { min-width:0; flex:1 1 0; padding:10px 0; }
-  .primary { width:100%; margin-top:16px; padding:14px; font-size:17px; font-weight:600; border:0; border-radius:12px;
-             background:var(--accent2); color:#fff; }
-  .ghost { padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font-size:15px; }
-  .danger { color:var(--warn); }
-  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid var(--line);
-        padding-bottom: env(safe-area-inset-bottom); }
-  nav button { flex:1; padding:12px 0 14px; border:0; background:none; color:var(--muted); font-size:13px; }
-  nav button.on { color:var(--accent2); font-weight:600; }
-  nav b { display:block; font-size:20px; }
-  .view { display:none; } .view.on { display:block; }
-  .entry { border-top:1px solid var(--line); padding:10px 0; font-size:14px; }
-  .entry:first-child { border-top:0; }
-  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:var(--bg); border:1px solid var(--line); margin-right:6px; }
-  .tag.ep { background:var(--warn); color:#fff; border-color:var(--warn); }
-  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .stat { background:var(--bg); border-radius:10px; padding:10px; }
-  .stat .v { font-size:22px; font-weight:700; }
-  .stat .k { font-size:12px; color:var(--muted); }
-  .hint { font-size:12px; color:var(--muted); margin-top:4px; }
-  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#333; color:#fff; padding:10px 16px;
-           border-radius:999px; opacity:0; transition:opacity .2s; pointer-events:none; }
-  .toast.show { opacity:1; }
-  details > summary { font-weight:600; font-size:15px; padding:6px 0; cursor:pointer; color:var(--accent2); }
-  .maptabs { display:flex; gap:6px; margin:6px 0 8px; }
-  .maptabs button { flex:1; padding:9px 0; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font-size:15px; }
-  .maptabs button.on { background:var(--accent2); color:#fff; border-color:var(--accent2); }
-  .maps { display:flex; gap:4px; }
-  .maps figure { flex:1; margin:0; text-align:center; }
-  .maps figcaption { font-size:12px; color:var(--muted); }
-  .maps svg { width:100%; height:auto; touch-action:manipulation; }
-  .maps .rg { fill:var(--bg); stroke:var(--muted); stroke-width:1; cursor:pointer; }
-  .maps .rg:active { opacity:.7; }
-  .maps text { font-size:9px; fill:var(--muted); pointer-events:none; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-  .chip { font-size:13px; padding:4px 10px; border-radius:999px; border:1px solid var(--line); background:var(--bg); }
-  .chip i { font-style:normal; font-weight:700; }
-  .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:20; }
-  .sheet-bg.on { display:block; }
-  .sheet { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-radius:16px 16px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom));
-           z-index:21; transform:translateY(110%); transition:transform .2s, visibility .2s; visibility:hidden; }
-  .sheet.on { transform:none; visibility:visible; }
-  .sheet h3 { margin:0 0 4px; font-size:17px; }
-  .legend { display:flex; gap:10px; font-size:12px; color:var(--muted); margin-top:6px; flex-wrap:wrap; align-items:center; }
-  .legend span { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:3px; }
-  .spark { width:100%; height:70px; }
-  .exb { border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:10px; }
-  .exb-h { display:grid; grid-template-columns:minmax(0,1fr) 28px; gap:6px; align-items:center; position:relative; }
-  .sugg { display:none; position:absolute; top:100%; left:0; right:34px; z-index:5; background:var(--card); border:1px solid var(--line); border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,.18); overflow:hidden; }
-  .sugg button { display:flex; justify-content:space-between; gap:8px; width:100%; text-align:left; padding:11px 12px; border:0; border-bottom:1px solid var(--line); background:none; color:var(--ink); font-size:15px; }
-  .sugg button span { color:var(--muted); font-size:12px; }
-  .exb .nm { font-weight:600; }
-  .exb input::placeholder { color:#a0a6ad; }
-  .exb .opts select { width:auto; flex:1; }
-  .exb input, .exb select { padding:8px 6px; font-size:16px; width:100%; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
-  .exb .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0; }
-  .exb .opts { display:flex; gap:12px; align-items:center; margin-top:6px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
-  .exb .opts label { margin:0; display:flex; gap:4px; align-items:center; font-size:13px; }
-  .exb .opts input { width:auto; }
-  .setrow { display:grid; grid-template-columns:24px 1fr 1fr 38px 38px 22px; gap:6px; align-items:center; margin-top:6px; }
-  .setrow .n { font-size:13px; color:var(--muted); text-align:center; }
-  .setrow .ok { height:36px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--muted); font-size:17px; padding:0; }
-  .setrow .same { height:36px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--accent2); font-size:13px; font-weight:700; padding:0; }
-  .setrow:first-child .same { visibility:hidden; }
-  .setrow.done .ok { background:hsl(120,55%,40%); border-color:hsl(120,55%,40%); color:#fff; }
-  .setrow.done input { border-color:hsl(120,55%,40%); }
-  .sethead { display:grid; grid-template-columns:24px 1fr 1fr 38px 38px 22px; gap:6px; font-size:11px; color:var(--muted); margin-top:8px; text-align:center; }
-  .exb .last { font-size:12px; color:var(--muted); margin-top:4px; }
-  .exb .cue { font-size:12px; color:var(--muted); margin-top:4px; }
-  .tag.wo { background:#2e7d32; color:#fff; border-color:#2e7d32; }
-  .bar { height:8px; border-radius:99px; background:var(--bg); margin-top:10px; overflow:hidden; } .bar div { height:100%; }
-  .meal { border-top:1px solid var(--line); padding:10px 0; } .meal:first-child { border-top:0; }
-  .mealhead { display:flex; justify-content:space-between; align-items:baseline; }
-  .fitem, .fres { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
-  .fres { grid-template-columns:1fr auto; cursor:pointer; }
-  .kc { font-weight:600; text-align:right; }
-  .fres { grid-template-columns:1fr auto 36px !important; }
-  .star { border:0; background:none; font-size:24px; line-height:1; color:#b8bec6; padding:2px 4px; cursor:pointer; }
-  .star.on { color:#e0a800; }
-  .librow { display:grid; grid-template-columns:36px 1fr 28px; gap:6px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
-  .librow .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0; }
-  .librow .lname { cursor:pointer; }
-  .fitem .x { border:0; background:none; color:var(--warn); font-size:20px; padding:0 4px; }
-  .rgroup { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 2px; }
-  .full { position:fixed; inset:0; background:var(--bg); z-index:15; display:none; overflow:auto; padding:env(safe-area-inset-top) 0 40px; }
-  .full.on { display:block; }
-  .searchbar { position:sticky; top:0; background:var(--bg); padding:10px 12px; display:flex; gap:6px; z-index:2; }
-  .searchbar input { flex:1; }
-  #scanbox { display:none; margin:0 12px; position:relative; }
-  #scanbox video { width:100%; border-radius:12px; background:#000; max-height:45vh; object-fit:cover; }
-  .mrow { display:grid; grid-template-columns:62px 1fr auto; gap:8px; align-items:center; margin-top:8px; font-size:14px; }
-  .mrow .bar { margin-top:0; }
-  .daynav { display:flex; gap:6px; align-items:center; } .daynav input { flex:1; }
-  .dot { width:40px; height:40px; border-radius:50%; border:2px solid var(--line); background:var(--bg); color:var(--ink); font-weight:700; font-size:15px; padding:0; }
-  .dot.done { background:hsl(120,55%,40%); border-color:hsl(120,55%,40%); color:#fff; }
-  .dot.sel { border-color:var(--accent2); }
-  .pex { padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
-  .warnbox { background:hsl(40,90%,92%); color:#5a3d00; border-radius:10px; padding:10px; margin-top:10px; font-size:14px; }
-  @media (prefers-color-scheme: dark) { .warnbox { background:#4a3a10; color:#ffe7a8; } }
-  .tag.hd { background:#6a4fb3; color:#fff; border-color:#6a4fb3; }
-</style>
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body>
-<header>
-  <h1>Health Log</h1>
-  <div class="sub">Data stays on this phone only. Export regularly to keep a backup.</div>
-</header>
+<svg class="sprite" aria-hidden="true">
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5h4v5"/></symbol>
+<symbol id="i-train" viewBox="0 0 24 24"><path d="M2.5 10v4M6 7v10M18 7v10M21.5 10v4M6 12h12"/></symbol>
+<symbol id="i-food" viewBox="0 0 24 24"><path d="M4 3v5a2.5 2.5 0 0 0 5 0V3M6.5 3v18M17 21V3c-3 1.5-4 5-4 10h4"/></symbol>
+<symbol id="i-progress" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 9.5h16M8 3v3M16 3v3M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.7h.01M12 16.7h.01"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0zM7 5.5H3.5c0 4 1.5 5.5 4 5.5M17 5.5h3.5c0 4-1.5 5.5-4 5.5M12 15v4M8 20h8"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7.5h8M18 7.5h2M4 16.5h2M12 16.5h8M12 7.5a3 3 0 1 0 6 0 3 3 0 0 0-6 0M6 16.5a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-tick" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+<symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+<symbol id="i-dot" viewBox="0 0 24 24"><path d="M7.5 12a4.5 4.5 0 1 0 9 0 4.5 4.5 0 0 0-9 0"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 2.5c1 4 6 6 6 11.5a6 6 0 0 1-12 0c0-2.5 1.5-4 2.5-5.5.5 1.5 1 2 2 2.5 0-3 0-6 1.5-8.5z"/></symbol>
+<symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2.5v19M4 7l16 10M20 7L4 17M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3zM8.5 13a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0"/></symbol>
+<symbol id="i-burger" viewBox="0 0 24 24"><path d="M4 10a8 5.5 0 0 1 16 0zM3 13.5h18M5 17h14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/></symbol>
+<symbol id="i-glass" viewBox="0 0 24 24"><path d="M7 3h10l-1 6.5a4 4 0 0 1-8 0zM12 13.5V21M8 21h8"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 17H2zM12 10v4M12 17v.01"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M5 11v9h14v-9"/></symbol>
+<symbol id="g-logdays" viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM9.5 3v18M13 8h2M13 12h2"/></symbol>
+<symbol id="g-logstreak" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 1 0-6l2-2a4 4 0 0 1 6 6l-1 1M14 10a4 4 0 0 1 0 6l-2 2a4 4 0 0 1-6-6l1-1"/></symbol>
+<symbol id="g-allround" viewBox="0 0 24 24"><path d="M3 18a9 9 0 0 1 18 0M7 18a5 5 0 0 1 10 0M11 18a1 1 0 0 1 2 0"/></symbol>
+<symbol id="g-comeback" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></symbol>
+<symbol id="g-checkin" viewBox="0 0 24 24"><path d="M12 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M5 10.5h14M12 10.5v5M12 15.5l-4 6M12 15.5l4 6"/></symbol>
+<symbol id="g-joints" viewBox="0 0 24 24"><path d="M9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M5 3l5 6.5M19 3l-5 6.5M12 15v7"/></symbol>
+<symbol id="g-stiff" viewBox="0 0 24 24"><path d="M4.5 13.5a7.5 7.5 0 1 0 15 0 7.5 7.5 0 0 0-15 0M12 9.5v4l3 2M5 3L2 6M19 3l3 3"/></symbol>
+<symbol id="g-reach" viewBox="0 0 24 24"><path d="M4 3h6v18H4zM4 7.5h3M4 12h3M4 16.5h3M17 4v15M13.5 15.5L17 19l3.5-3.5"/></symbol>
+<symbol id="g-episode" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 13h6M9 17h4"/></symbol>
+<symbol id="g-train" viewBox="0 0 24 24"><path d="M2.5 10v4M6 7v10M18 7v10M21.5 10v4M6 12h12"/></symbol>
+<symbol id="g-planweek" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 9.5h16M8 3v3M16 3v3M9 14.5l2 2 4-4"/></symbol>
+<symbol id="g-weekstreak" viewBox="0 0 24 24"><path d="M3 21h18M6 21v-5M12 21V11M18 21V5"/></symbol>
+<symbol id="g-fullset" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></symbol>
+<symbol id="g-big3" viewBox="0 0 24 24"><path d="M9 6.5a3 3 0 1 0 6 0 3 3 0 0 0-6 0M3 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0M15 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></symbol>
+<symbol id="g-cardio" viewBox="0 0 24 24"><path d="M2 19l7-12 4 7 2-3 7 8z"/></symbol>
+<symbol id="g-carry" viewBox="0 0 24 24"><path d="M8.5 9.5a4.5 4.5 0 1 1 7 0M8.5 9.5h7a6 6 0 0 1 .5 11H8a6 6 0 0 1 .5-11"/></symbol>
+<symbol id="g-stretch" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol>
+<symbol id="g-nextam" viewBox="0 0 24 24"><path d="M2.5 19h19M6 19a6 6 0 0 1 12 0M12 4v4M4 10l2.5 2M20 10l-2.5 2"/></symbol>
+<symbol id="g-recover" viewBox="0 0 24 24"><path d="M3 19V6M3 15h18v4M21 15v-2a3 3 0 0 0-3-3H9v5"/></symbol>
+<symbol id="g-flaredone" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.7-5.7M7 2v4.5h4.5"/></symbol>
+<symbol id="g-rest" viewBox="0 0 24 24"><path d="M12 3v9M7.5 6a8 8 0 1 0 9 0"/></symbol>
+<symbol id="g-meals" viewBox="0 0 24 24"><path d="M4 3v5a2.5 2.5 0 0 0 5 0V3M6.5 3v18M17 21V3c-3 1.5-4 5-4 10h4"/></symbol>
+<symbol id="g-fullfood" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM14 4h7v7h-7zM8.5 14h7v7h-7z"/></symbol>
+<symbol id="g-protein" viewBox="0 0 24 24"><path d="M12 3c4 0 7 6 7 10.5a7 7 0 0 1-14 0C5 9 8 3 12 3zM9.5 14a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0"/></symbol>
+<symbol id="g-fibre" viewBox="0 0 24 24"><path d="M12 22V3M12 12c-4 0-5.5-2-5.5-5.5 3.5 0 5.5 1.5 5.5 5.5zM12 12c4 0 5.5-2 5.5-5.5-3.5 0-5.5 1.5-5.5 5.5zM12 19c-4 0-5.5-2-5.5-5.5 3.5 0 5.5 1.5 5.5 5.5zM12 19c4 0 5.5-2 5.5-5.5-3.5 0-5.5 1.5-5.5 5.5z"/></symbol>
+<symbol id="g-range" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0M8.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
+<symbol id="g-variety" viewBox="0 0 24 24"><path d="M12 8.5c-2-2-7-2-7 4 0 5 3 9 5 9 1 0 1-.6 2-.6s1 .6 2 .6c2 0 5-4 5-9 0-6-5-6-7-4zM12 8.5c0-3 1-5 3-6"/></symbol>
+<symbol id="g-photo" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3zM8.5 13a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0"/></symbol>
+<symbol id="g-weigh" viewBox="0 0 24 24"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7.5 11.5a4.6 4.6 0 0 1 9 0zM12 11.5l1.3-2.5"/></symbol>
+<symbol id="g-pace" viewBox="0 0 24 24"><path d="M3 6c7 0 6 11 17 11.5M16.5 14l4 3.5-4 3.5"/></symbol>
+<symbol id="g-mood" viewBox="0 0 24 24"><path d="M7 18.5h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 11.5a3.5 3.5 0 0 0 1 7z"/></symbol>
+<symbol id="g-sleep" viewBox="0 0 24 24"><path d="M20 14A8.3 8.3 0 1 1 10 4a7 7 0 0 0 10 10z"/></symbol>
+<symbol id="g-weekly" viewBox="0 0 24 24"><path d="M4 4h16v12h-9l-5 4.5V16H4zM9 10l2 2 4-4"/></symbol>
+<symbol id="g-clean" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M7.5 12a4.5 4.5 0 1 0 9 0 4.5 4.5 0 0 0-9 0"/></symbol>
+<symbol id="g-cleanrun" viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></symbol>
+<symbol id="g-dry" viewBox="0 0 24 24"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11zM9.5 14a2.5 2.5 0 0 0 2.5 2.5"/></symbol>
+<symbol id="g-dryrun" viewBox="0 0 24 24"><path d="M7 3h10l-1 6.5a4 4 0 0 1-8 0zM12 13.5V21M8 21h8"/></symbol>
+<symbol id="g-honest" viewBox="0 0 24 24"><path d="M2 13l4.5 4.5L15 8M11.5 16l1.5 1.5L22 8"/></symbol>
+<symbol id="g-questday" viewBox="0 0 24 24"><path d="M2.5 19h19M7 19V5h10v14M7 14.5h10"/></symbol>
+<symbol id="g-questweek" viewBox="0 0 24 24"><path d="M12 2.5V11M7.5 11h9l2.5 10H5zM10 16.5V21M14 16.5V21"/></symbol>
+<symbol id="g-goalkg" viewBox="0 0 24 24"><path d="M5 21.5V3.5M5 4h14l-3.5 4.5L19 13H5"/></symbol>
+<symbol id="m-b" viewBox="0 0 64 78"><path d="M21 46L13 72l8.500-3.500L26.500 76 34 50z" fill="var(--ribbon)"/><path d="M43 46l8 26-8.500-3.500L37.500 76 30 50z" fill="var(--ribbon2)"/><g fill="var(--m1)"><circle cx="32" cy="29" r="26"/></g><circle cx="32" cy="29" r="19.5" fill="var(--m2)"/></symbol>
+<symbol id="m-s" viewBox="0 0 64 78"><path d="M21 46L13 72l8.500-3.500L26.500 76 34 50z" fill="var(--ribbon)"/><path d="M43 46l8 26-8.500-3.500L37.500 76 30 50z" fill="var(--ribbon2)"/><g fill="var(--m1)"><path d="M57.9 39.7L42.7 54.9L21.3 54.9L6.1 39.7L6.1 18.3L21.3 3.1L42.7 3.1L57.9 18.3z" stroke="var(--m1)" stroke-width="2" stroke-linejoin="round"/></g><circle cx="32" cy="29" r="19.5" fill="var(--m2)"/></symbol>
+<symbol id="m-g" viewBox="0 0 64 78"><path d="M21 46L13 72l8.500-3.500L26.500 76 34 50z" fill="var(--ribbon)"/><path d="M43 46l8 26-8.500-3.500L37.500 76 30 50z" fill="var(--ribbon2)"/><g fill="var(--m1)"><path d="M57.5 29.0A7 7 0 0 1 54.1 41.8A7 7 0 0 1 44.8 51.1A7 7 0 0 1 32.0 54.5A7 7 0 0 1 19.3 51.1A7 7 0 0 1 9.9 41.8A7 7 0 0 1 6.5 29.0A7 7 0 0 1 9.9 16.3A7 7 0 0 1 19.2 6.9A7 7 0 0 1 32.0 3.5A7 7 0 0 1 44.8 6.9A7 7 0 0 1 54.1 16.2A7 7 0 0 1 57.5 29.0z"/></g><circle cx="32" cy="29" r="19.5" fill="var(--m2)"/></symbol>
+<symbol id="m-p" viewBox="0 0 64 78"><path d="M21 46L13 72l8.500-3.500L26.500 76 34 50z" fill="var(--ribbon)"/><path d="M43 46l8 26-8.500-3.500L37.500 76 30 50z" fill="var(--ribbon2)"/><g fill="var(--m1)"><path d="M32.0 57.0L23.4 49.8L12.2 48.8L11.2 37.6L4.0 29.0L11.2 20.4L12.2 9.2L23.4 8.2L32.0 1.0L40.6 8.2L51.8 9.2L52.8 20.4L60.0 29.0L52.8 37.6L51.8 48.8L40.6 49.8z" stroke="var(--m1)" stroke-width="2" stroke-linejoin="round"/></g><circle cx="32" cy="29" r="19.5" fill="var(--m2)"/></symbol>
+</svg>
+<div class="topbar">
+  <button type="button" class="iconbtn" id="tb-back" aria-label="Back" hidden><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button>
+  <h1 id="tb-title">Today</h1>
+  <button type="button" class="pillbtn" id="tb-spasm"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Log spasm</button>
+  <button type="button" class="iconbtn" id="tb-gear" aria-label="Settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+</div>
+<div class="banner error" id="save-error" role="alert" hidden>
+  <svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>
+  <p><b>Not saved.</b> This device's storage is full. Keep the app open and back up now, or this change will be lost.</p>
+  <div class="row"><button type="button" class="ghost" id="save-error-backup">Back up now</button></div>
+</div>
+
+<!-- TODAY. Filled by today.js, gameui.js and calendar.js -->
+<section class="view on" id="v-today">
+  <div id="today-banner"></div>
+  <div id="today-game"></div>
+  <div id="today-checkin"></div>
+  <div id="today-trackers"></div>
+  <div id="today-loose"></div>
+  <div id="today-food"></div>
+  <div id="today-train"></div>
+</section>
+
 
 <!-- DAILY -->
-<section class="view on" id="v-daily">
+<section class="view" id="v-daily">
   <div class="card">
-    <h2>Daily check-in</h2>
     <label>Date</label>
     <input type="date" id="d-date">
 
@@ -176,10 +144,10 @@
     <label>Night pain woke me</label>
     <div class="seg" data-f="night" data-dir="down" data-opts="No,Before 2am,After 2am,Both"></div>
 
-    <label>Back pain now (0–10)</label>
+    <label>Back pain now (0 to 10)</label>
     <div class="seg scale" data-f="pain" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
-    <label>Worst back pain today (0–10)</label>
+    <label>Worst back pain today (0 to 10)</label>
     <div class="seg scale" data-f="painMax" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
     <label>Tension building (pre-spasm feeling)</label>
@@ -193,6 +161,7 @@
 
     <label>Celecoxib (mg today)</label>
     <div class="seg" data-f="celecoxib" data-opts="0,100,200,400"></div>
+    <div class="hint" id="cele-hint"></div>
 
     <label>Acetaminophen (mg today)</label>
     <input type="number" inputmode="numeric" id="d-apap" placeholder="e.g. 1000">
@@ -271,7 +240,7 @@
 <!-- EPISODE -->
 <section class="view" id="v-episode">
   <div class="card">
-    <h2>Spasm / tweak episode</h2>
+    <div class="hint">New leg weakness, saddle numbness, or a bladder or bowel change: emergency care now.</div>
     <label>When</label>
     <input type="datetime-local" id="e-when">
 
@@ -288,7 +257,7 @@
     <label>Tension phase before it</label>
     <div class="seg" data-f="preTension" data-opts="No,Minutes,Hours,Days"></div>
 
-    <label>Peak severity (0–10)</label>
+    <label>Peak severity (0 to 10)</label>
     <div class="seg scale" data-f="severity" data-dir="down" data-opts="0,1,2,3,4,5,6,7,8,9,10"></div>
 
     <label>Pain location</label>
@@ -318,14 +287,14 @@
         <option value="3">Phase 3: week 7 on (intervals, heavier carries)</option>
       </select>
     </div>
-    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="plan-flare" style="width:22px;height:22px"> Flare mode (tension phase or after a spasm)</label>
+    <label class="setrowline" style="margin-top:8px">Flare mode (tension phase or after a spasm)<input type="checkbox" class="switch" id="plan-flare"></label>
     <div id="plan-warn"></div>
     <div class="row" id="plan-week" style="align-items:center"></div>
     <h3 id="plan-title" style="font-size:16px;margin:14px 0 0"></h3>
-    <div id="plan-body"></div>
+    <details id="plan-details"><summary>See exercises</summary><div id="plan-body"></div></details>
     <div class="row">
-      <button type="button" class="primary" id="plan-start" style="flex:2;margin-top:6px">Start this session</button>
-      <button type="button" class="ghost" id="plan-next" style="flex:1;margin-top:6px">Show next</button>
+      <button type="button" class="primary" id="plan-start" style="flex:2">Start this session</button>
+      <button type="button" class="ghost" id="plan-next" style="flex:1">Show next</button>
     </div>
     <button type="button" class="ghost" id="plan-stretch" style="width:100%;margin-top:8px">Stretch only (rest days, evenings)</button>
     <details style="margin-top:12px"><summary>How the plan works and the ground rules</summary>
@@ -333,7 +302,7 @@
         <p><b>Week:</b> A, B, C, D and E in order, on any 5 days. Cardio every session and the McGill Big 3 every session. Core strength on A and C (not back to back). Tap a letter to see any session.</p>
         <p><b>Timing:</b> train later in the day, not in the first 1–2 hours after getting up, when the discs are most hydrated and flexion-sensitive (your mornings are the risky time).</p>
         <p><b>Spine:</b> neutral throughout. Brace lightly (about 10%), don't suck in. Pick weights up from a bench or rack, not the floor. Walk tall on the treadmill and don't hang on the rails.</p>
-        <p><b>Pain rule:</b> muscle effort is fine. Back pain going up more than 2/10 during, or being worse the next morning, means drop back a step. Fill in "Back next morning" so the History shows what your back tolerates.</p>
+        <p><b>Pain rule:</b> muscle effort is fine. Back pain going up more than 2/10 during, or being worse the next morning, means drop back a step. Fill in "Back next morning" so Progress shows what your back tolerates.</p>
         <p><b>Moving up a phase:</b> after 2 weeks in a row with no "Worse" or "Flare" next mornings. Raise one thing at a time (minutes, then incline, then load). If the left hip or right knee aches on incline, lower the incline before cutting the time.</p>
         <p><b>Stretching:</b> stretch the hips, hamstrings, calves and chest, not the low back. The spine stays neutral, because end-range bending sets your back off in both directions. Hold 30 s, breathe, no bouncing. Gentle on the left hip: stop short of a groin pinch.</p>
         <p><b>Avoid:</b> sit-ups and crunches, toe touches, back extensions and supermans, the rowing machine, leg press, deep squats and lunges, and stretches that bend the low back to end range (seated or standing toe touches, cobra or press-ups, child's pose, lying spinal twists, pigeon), and single-leg work with a forward lean. Your pants-and-shoes trigger is exactly that pattern.</p>
@@ -372,7 +341,7 @@
 
     <div id="gym-block">
       <label>Exercises: log each set</label>
-      <div class="hint">Start typing a name to pick from the exercise and stretch list. Grey numbers are the target (or what you did last time). Tap ✓ if you did exactly that, or type what you actually did.</div>
+      <div class="hint">Start typing a name to pick from the exercise and stretch list. Grey numbers are the target (or what you did last time). Tap the tick if you did exactly that, or type what you actually did.</div>
       <div id="ex-list"></div>
       <button type="button" class="ghost" id="ex-all" style="width:100%;margin-top:8px">✓ Mark every set done as planned</button>
       <datalist id="ex-names"></datalist>
@@ -417,14 +386,15 @@
 <!-- FOOD -->
 <section class="view" id="v-food">
   <div class="card">
-    <div class="daynav"><button type="button" class="ghost" id="f-prev">‹</button><input type="date" id="f-date"><button type="button" class="ghost" id="f-next">›</button></div>
+    <div class="daynav"><button type="button" class="ghost" id="f-prev" aria-label="Previous day"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button><input type="date" id="f-date"><button type="button" class="ghost" id="f-next" aria-label="Next day"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button></div>
     <div id="f-summary" style="margin-top:12px"></div>
+    <div class="row"><button type="button" class="ghost grow" id="f-add"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add food</button><button type="button" class="ghost grow" id="f-photo"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Photo</button></div>
   </div>
   <div class="card"><div id="f-meals"></div></div>
   <div class="card">
     <details id="lib-card"><summary>My food library <span class="hint" id="lib-count"></span></summary>
       <div class="daynav" style="margin-top:8px"><input type="search" id="lib-q" placeholder="Filter my foods"><button type="button" class="ghost" id="lib-custom">+ Custom</button></div>
-      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="lib-favonly" style="width:20px;height:20px"> Favourites only</label>
+      <label style="display:flex;gap:8px;align-items:center;min-height:var(--tap);color:var(--ink)"><input type="checkbox" id="lib-favonly" style="width:24px;height:24px"> Favourites only</label>
       <div id="lib-list"></div>
     </details>
   </div>
@@ -433,63 +403,16 @@
     <div class="daynav"><input type="number" inputmode="decimal" id="wt-kg" placeholder="Today's weight (kg)"><button type="button" class="ghost" id="wt-save">Log</button></div>
     <div id="wt-trend" style="margin-top:8px"></div>
   </div>
-  <div class="card">
-    <details id="f-profile"><summary>My targets and profile</summary>
-      <div class="hint">Used to work out your daily calories (Mifflin-St Jeor) and macros. Stored only on this phone.</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <div><label>Sex</label><select id="pf-sex"><option value="m">Male</option><option value="f">Female</option></select></div>
-        <div><label>Age</label><input type="number" inputmode="numeric" id="pf-age"></div>
-        <div><label>Height (cm)</label><input type="number" inputmode="decimal" id="pf-height"></div>
-        <div><label>Weight (kg)</label><input type="number" inputmode="decimal" id="pf-weight" placeholder="from weight log"></div>
-      </div>
-      <label>Activity outside planned exercise</label>
-      <select id="pf-activity">
-        <option value="1.2">Mostly sitting</option>
-        <option value="1.375">On my feet part of the day</option>
-        <option value="1.55">On my feet most of the day</option>
-        <option value="1.725">Physical job</option>
-      </select>
-      <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pf-usehealth" style="width:22px;height:22px"> Add exercise calories from my Health import</label>
-      <div class="hint">If off, the plan's 5 sessions a week are built in as an average (about 250 kcal a day).</div>
-      <label>Goal</label>
-      <select id="pf-goal">
-        <option value="-500">Lose about 0.5 kg a week</option>
-        <option value="-250">Lose about 0.25 kg a week</option>
-        <option value="0">Maintain weight</option>
-        <option value="250">Gain slowly (about 0.25 kg a week)</option>
-      </select>
-      <label>Protein (g per kg body weight)</label>
-      <select id="pf-protein">
-        <option value="1.2">1.2 (minimum for active adults)</option>
-        <option value="1.6">1.6 (keeps and builds muscle)</option>
-        <option value="2.0">2.0 (while losing weight, protects muscle)</option>
-      </select>
-      <details style="margin-top:10px"><summary>Override any target</summary>
-        <div class="hint">Leave blank to use the recommended value.</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <div><label>kcal</label><input type="number" inputmode="numeric" id="f-goal"></div>
-          <div><label>Protein g</label><input type="number" inputmode="numeric" id="f-pgoal"></div>
-          <div><label>Carbs g</label><input type="number" inputmode="numeric" id="f-cgoal"></div>
-          <div><label>Fat g</label><input type="number" inputmode="numeric" id="f-fgoal"></div>
-        </div>
-      </details>
-      <label>USDA FoodData Central API key (optional)</label><input type="text" id="f-usda" placeholder="Leave blank to use the shared demo key" autocapitalize="off" autocomplete="off">
-      <div class="hint">Food data: Canadian Nutrient File 2015 (Health Canada, built in), USDA FoodData Central, Open Food Facts.</div>
-      <div class="hint">The demo key allows about 30 searches an hour. A free personal key (fdc.nal.usda.gov › API key signup) removes that limit.</div>
-      <button type="button" class="primary" id="f-save-settings">Save</button>
-    </details>
-    <div id="f-explain" class="hint" style="margin-top:8px"></div>
-  </div>
 </section>
 
 <div class="full" id="food-search">
   <div class="searchbar">
-    <button type="button" class="ghost" id="fs-close">✕</button>
+    <button type="button" class="ghost" id="fs-close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
     <input type="search" id="fs-q" placeholder='e.g. "1 cup cucumber slices", or a barcode' enterkeyhint="search" autocomplete="off">
     <button type="button" class="ghost" id="fs-go">Go</button>
   </div>
   <div style="padding:0 12px"><b id="fs-title"></b>
-    <div class="row"><button type="button" class="ghost" id="fs-scan" style="flex:1">▥ Scan barcode</button><button type="button" class="ghost" id="fs-custom" style="flex:1">+ Custom food</button></div>
+    <div class="row"><button type="button" class="ghost grow" id="fs-scan">Barcode</button><button type="button" class="ghost grow" id="fs-photo"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Photo</button><button type="button" class="ghost grow" id="fs-custom">+ Custom</button></div>
   </div>
   <div id="scanbox"><video id="scanvideo" playsinline muted></video><button type="button" class="ghost" id="scan-cancel" style="width:100%;margin-top:6px">Stop scanning</button></div>
   <div id="fs-results" style="padding:0 12px"></div>
@@ -523,8 +446,11 @@
   <div class="row"><button type="button" class="ghost" id="cf-cancel" style="flex:1">Cancel</button><button type="button" class="primary" id="cf-save" style="flex:2;margin-top:0">Save and add</button></div>
 </div>
 
-<!-- HISTORY -->
-<section class="view" id="v-history">
+<!-- PROGRESS -->
+<section class="view" id="v-progress">
+  <div class="segctl" id="prog-seg" role="group" aria-label="Progress view"><button type="button" class="on" data-seg="calendar">Calendar</button><button type="button" data-seg="trends">Trends</button><button type="button" data-seg="entries">Entries</button></div>
+  <div id="prog-calendar"></div>
+  <div id="prog-trends" hidden>
   <div class="card">
     <h2>Last 14 days</h2>
     <div class="stats" id="stats"></div>
@@ -537,10 +463,74 @@
     <h2>Most frequent spots (last 30 days)</h2>
     <div id="topsites"></div>
   </div>
+  </div>
+  <div id="prog-entries" hidden>
   <div class="card">
-    <h2>Entries</h2>
+    <div class="hint" style="margin:0 0 6px">Newest first. Food is on the Food tab.</div>
     <div id="list"></div>
   </div>
+  </div>
+</section>
+
+<!-- TROPHIES. Filled by gameui.js -->
+<section class="view" id="v-trophies"></section>
+
+<!-- SETTINGS -->
+<section class="view" id="v-settings">
+  <div class="card">
+    <details id="f-profile"><summary>My profile and goals</summary>
+      <div class="hint">Used to work out your daily calories (Mifflin-St Jeor) and macros.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label>Sex</label><select id="pf-sex"><option value="m">Male</option><option value="f">Female</option></select></div>
+        <div><label>Age</label><input type="number" inputmode="numeric" id="pf-age"></div>
+        <div><label>Height (cm)</label><input type="number" inputmode="decimal" id="pf-height"></div>
+        <div><label>Weight (kg)</label><input type="number" inputmode="decimal" id="pf-weight" placeholder="from weight log"></div>
+      </div>
+      <label>Activity outside planned exercise</label>
+      <select id="pf-activity">
+        <option value="1.2">Mostly sitting</option>
+        <option value="1.375">On my feet part of the day</option>
+        <option value="1.55">On my feet most of the day</option>
+        <option value="1.725">Physical job</option>
+      </select>
+      <label class="setrowline" style="margin-top:12px">Add exercise calories from my Health import<input type="checkbox" class="switch" id="pf-usehealth"></label>
+      <div class="hint">If off, the plan's 5 sessions a week are built in as an average (about 250 kcal a day).</div>
+      <label>Goal</label>
+      <select id="pf-goal">
+        <option value="-500">Lose about 0.5 kg a week</option>
+        <option value="-250">Lose about 0.25 kg a week</option>
+        <option value="0">Maintain weight</option>
+        <option value="250">Gain slowly (about 0.25 kg a week)</option>
+      </select>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label>Goal weight (kg)</label><input type="number" inputmode="decimal" id="pf-goalkg" placeholder="optional"></div>
+        <div><label>Sessions a week</label><select id="pf-sessions"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option></select></div>
+      </div>
+      <div class="hint">Sessions a week sets your training week on the calendar and in quests. Flare days lower it for that week.</div>
+      <label>Protein (g per kg body weight)</label>
+      <select id="pf-protein">
+        <option value="1.2">1.2 (minimum for active adults)</option>
+        <option value="1.6">1.6 (keeps and builds muscle)</option>
+        <option value="2.0">2.0 (while losing weight, protects muscle)</option>
+      </select>
+      <details style="margin-top:10px"><summary>Override any target</summary>
+        <div class="hint">Leave blank to use the recommended value.</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div><label>kcal</label><input type="number" inputmode="numeric" id="f-goal"></div>
+          <div><label>Protein g</label><input type="number" inputmode="numeric" id="f-pgoal"></div>
+          <div><label>Carbs g</label><input type="number" inputmode="numeric" id="f-cgoal"></div>
+          <div><label>Fat g</label><input type="number" inputmode="numeric" id="f-fgoal"></div>
+        </div>
+      </details>
+      <label>USDA FoodData Central API key (optional)</label><input type="text" id="f-usda" placeholder="Leave blank to use the shared demo key" autocapitalize="off" autocomplete="off">
+      <div class="hint">Food data: Canadian Nutrient File 2015 (Health Canada, built in), USDA FoodData Central, Open Food Facts.</div>
+      <div class="hint">The demo key allows about 30 searches an hour. A free personal key (fdc.nal.usda.gov › API key signup) removes that limit.</div>
+      <button type="button" class="primary" id="f-save-settings">Save</button>
+    </details>
+    <div id="f-explain" class="hint" style="margin-top:8px"></div>
+  </div>
+  <div id="set-photo"></div>
+  <div id="set-game"></div>
   <div class="card" id="sync-card">
     <h2>Sync between devices (Dropbox, encrypted)</h2>
     <div id="sy-on" style="display:none">
@@ -571,23 +561,26 @@
   </div>
   <div class="card">
     <h2>Backup and export</h2>
+    <p class="hint" id="privacy-line" style="margin:0"></p>
     <div class="row">
-      <button class="ghost" id="exp-csv">Export CSV</button>
-      <button class="ghost" id="exp-json">Backup (JSON)</button>
-      <label class="ghost" style="margin:0;color:var(--ink)">Restore<input type="file" id="imp-json" accept=".json,application/json" hidden></label>
+      <button class="ghost grow" id="exp-csv">Export CSV</button>
+      <button class="ghost grow" id="exp-json">Backup (JSON)</button>
+      <label class="ghost grow" style="margin:0;color:var(--ink)">Restore<input type="file" id="imp-json" accept=".json,application/json" hidden></label>
     </div>
     <div class="hint">Tip: in Safari tap Share, then Add to Home Screen, so it opens like an app.</div>
   </div>
 </section>
 
-<nav>
-  <button class="on" data-v="daily"><b>☀︎</b>Daily</button>
-  <button data-v="episode"><b>⚡︎</b>Episode</button>
-  <button data-v="workout"><b>◆</b>Workout</button>
-  <button data-v="food"><b>◉</b>Food</button>
-  <button data-v="history"><b>☰</b>History</button>
+<nav aria-label="Main">
+  <button type="button" data-v="today" class="on" aria-current="page"><b><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg></b>Today</button>
+  <button type="button" data-v="workout"><b><svg class="ic" aria-hidden="true"><use href="#i-train"/></svg></b>Train</button>
+  <button type="button" data-v="food"><b><svg class="ic" aria-hidden="true"><use href="#i-food"/></svg></b>Food</button>
+  <button type="button" data-v="progress"><b><svg class="ic" aria-hidden="true"><use href="#i-progress"/></svg></b>Progress</button>
+  <button type="button" data-v="trophies"><b><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg></b>Trophies</button>
 </nav>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="sheet-bg" id="ask-bg" style="z-index:32"></div>
+<div class="sheet" id="ask" role="dialog" aria-modal="true" aria-labelledby="ask-title" style="z-index:33"><h3 id="ask-title"></h3><div id="ask-text"></div><div id="ask-btns"></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet">
   <h3 id="sheet-title"></h3>
@@ -599,7 +592,16 @@
 <script>
 const KEY = 'backlog.v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
-const store = (a, quiet) => { localStorage.setItem(KEY, JSON.stringify(a)); if (!quiet && window.afterSave) window.afterSave(); };
+// All writes to the phone's storage go through here. When it is full, say so and keep saying so until a write works again.
+const saveFailed = new Set();
+function setLS(key, str){
+  try { localStorage.setItem(key, str); saveFailed.delete(key); } catch { saveFailed.add(key); }
+  $('#save-error').hidden = !saveFailed.size;
+  return !saveFailed.has(key);
+}
+// Bumped on every change, so cached lookups (weights, targets) know when to rebuild.
+let dataVer = 0;
+const store = (a, quiet) => { dataVer++; const ok = setLS(KEY, JSON.stringify(a)); if (!quiet && window.afterSave) window.afterSave(); return ok; };
 let entries = load();
 let editingId = null;
 
@@ -609,23 +611,89 @@ const pad = n => String(n).padStart(2,'0');
 const today = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 const nowLocal = () => { const d=new Date(); return `${today()}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1600); }
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return isoDay(d); };
+const byWhen = (a, b) => (a.when||a.date||'').localeCompare(b.when||b.date||'');
+const niceDate = iso => { const d = new Date(iso + 'T12:00'); return `${d.toLocaleDateString('en-CA', { weekday:'short' })} ${d.getDate()} ${d.toLocaleDateString('en-CA', { month:'long' })}`; };
+
+let toastTimer;
+function toast(msg){ const t=$('#toast'); t.className='toast'; t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1800); }
+// Same place as toast(), with an Undo button, for 6 seconds.
+function undoToast(msg, fn){
+  const t=$('#toast'); t.className='toast undo'; t.textContent=msg;
+  const b=document.createElement('button'); b.type='button'; b.textContent='Undo'; b.onclick=()=>{ t.classList.remove('show'); fn(); };
+  t.append(b); t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),6000);
+}
+// For after a save: never claim success when the phone refused to store it.
+const savedToast = msg => toast(saveFailed.size ? 'Not saved: storage is full' : msg);
+
+// ---------- Drawing helpers shared by every screen ----------
+const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+// base = achievement base id, tier = b|s|g|p. Wrap in or add class "locked" for the grey version.
+const medal = (base, tier = 'b', cls = '') => `<svg class="medal t-${tier} ${cls}" viewBox="0 0 64 78" aria-hidden="true"><use href="#m-${tier}"/><path class="shine" d="M18.2 42.8A19.5 19.5 0 0 1 45.8 15.2z"/><svg class="glyph" x="19" y="16" width="26" height="26" viewBox="0 0 24 24"><use href="#g-${base}"/></svg></svg>`;
+function ring(level, into, need){
+  const p = 240 * into / need, n = Math.floor(p / 10);
+  const c = (cls, r, da, off = 0) => `<circle class="${cls}" cx="60" cy="60" r="${r}" pathLength="240"${da ? ` stroke-dasharray="${da}" stroke-dashoffset="${off}"` : ''}/>`;
+  return `<span class="ringwrap"><svg class="ring" viewBox="0 0 120 120" aria-hidden="true">${c('ring-track', 46.5)}${c('ring-fill', 46.5, `${p.toFixed(1)} 240`)}${c('ring-gap', 46.5, '1.8 8.2', .9)}${c('ring-ticks', 57, '3 7', -3.5)}${n ? c('ring-ticks fill', 57, '0 3.5 ' + '3 7 '.repeat(n - 1) + '3 240') : ''}</svg><span class="ring-in"><small>Level</small><b>${level}</b></span></span>`;
+}
+
+// ---------- One question, a few buttons ----------
+// buttons: [{label, cls, fn}]. onDismiss runs when it is closed without choosing.
+let askDismiss = null, askFrom = null;
+function ask(title, html, buttons, onDismiss){
+  $('#ask-title').textContent = title; $('#ask-text').innerHTML = html;
+  askDismiss = onDismiss || null; askFrom = document.activeElement;
+  $('#ask-btns').innerHTML = buttons.map((b, i) => `<button type="button" class="${b.cls || 'ghost'}" data-i="${i}" style="width:100%;margin-top:10px">${esc(b.label)}</button>`).join('');
+  $$('#ask-btns button').forEach(b => b.onclick = () => { askDismiss = null; closeAsk(); buttons[+b.dataset.i].fn(); });
+  $('#toast').classList.remove('show'); // it would cover a button
+  $('#ask').classList.add('on'); $('#ask-bg').classList.add('on'); $('#ask-btns button').focus({ preventScroll:true });
+}
+function closeAsk(){ $('#ask').classList.remove('on'); $('#ask-bg').classList.remove('on'); askFrom?.focus?.({ preventScroll:true }); const f = askDismiss; askDismiss = null; f?.(); }
+$('#ask-bg').onclick = closeAsk;
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('#ask').classList.contains('on')) closeAsk(); });
+
+// ---------- Saving ----------
+// Insert or replace one entry by id. Never touches the form being edited.
+function putEntry(e){ e = { ...e, savedAt: new Date().toISOString() }; const ok = upsert(e); return ok && e; }
+function upsert(e){ const i=entries.findIndex(x=>x.id===e.id); if(i>=0) entries[i]=e; else entries.push(e);
+  entries.sort(byWhen); const ok = store(entries); refreshAll(); return ok; }
+// Delete with an Undo toast. The same entry comes back untouched on undo.
+function removeEntry(id, msg){
+  const e = entries.find(x=>x.id===id); if(!e) return;
+  entries = entries.filter(x=>x.id!==id); store(entries);
+  if (e.type==='flare' && settings.planFlare && !entries.some(x=>x.type==='flare' && !x.end)) { settings.planFlare = false; saveSettings(); }
+  refreshAll();
+  undoToast(msg || 'Entry deleted', () => { if (!entries.some(x=>x.id===id)) { entries.push(e); entries.sort(byWhen); store(entries); } refreshAll(); });
+}
+// Run a save and let the game layer compare before and after. quiet = no celebration (spasm, flare, high weekly check).
+const gameBefore = () => { try { return window.GameUI?.state?.(); } catch (e) { console.error(e); } };
+const gameAfter = (before, quiet) => { try { window.GameUI?.afterSave?.({ quiet: !!quiet, before }); } catch (e) { console.error(e); } };
+// Redraw everything from the entries. Each part is on its own so one fault cannot blank the rest.
+function refreshAll(){
+  dataVer++;
+  [() => typeof syncFlare==='function' && syncFlare(), () => window.GameUI?.invalidate?.(), render,
+   () => typeof renderFood==='function' && renderFood(), () => typeof renderPlan==='function' && renderPlan(), () => typeof loadProfileForm==='function' && loadProfileForm(),
+   () => window.GameUI?.render?.(), () => window.Calendar?.render?.(), () => window.Calendar?.renderToday?.(), () => typeof renderToday==='function' && renderToday(), renderPrivacy
+  ].forEach(f => { try { f(); } catch (e) { console.error(e); } });
+}
 
 // Green (good) to red (bad) colour for a rating. t: 0 = best, 1 = worst.
 const rateHue = t => Math.round(120 * (1 - Math.max(0, Math.min(1, t))));
 const rateColor = t => `hsl(${rateHue(t)},70%,44%)`;
-const rateText = t => { const h = rateHue(t); return h > 40 && h < 100 ? '#111' : '#fff'; };
+const rateText = t => rateHue(t) >= 20 ? '#000' : '#fff';
 function tintButton(b, t){ b.classList.add('rated'); b.style.setProperty('--c', rateColor(t)); b.style.setProperty('--ct', rateText(t)); }
+const press = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
 // Build segmented controls
 $$('.seg[data-opts]').forEach(seg => {
   const multi = seg.classList.contains('multi');
   const opts = seg.dataset.opts.split(','), dir = seg.dataset.dir;
   opts.forEach((o, i) => {
-    const b = document.createElement('button'); b.type='button'; b.textContent=o; b.dataset.val=o;
+    const b = document.createElement('button'); b.type='button'; b.textContent=o; b.dataset.val=o; b.setAttribute('aria-pressed','false');
     if (dir) { const t = opts.length > 1 ? i / (opts.length - 1) : 0; tintButton(b, dir === 'up' ? 1 - t : t); }
     b.onclick = () => {
-      if (multi) b.classList.toggle('on');
-      else { const was=b.classList.contains('on'); $$('button',seg).forEach(x=>x.classList.remove('on')); if(!was) b.classList.add('on'); }
+      const was=b.classList.contains('on');
+      if (!multi) $$('button',seg).forEach(x=>press(x,false));
+      press(b, !was);
     };
     seg.appendChild(b);
   });
@@ -638,19 +706,27 @@ const getSeg = (root, f) => {
 const setSeg = (root, f, v) => {
   const seg = $(`.seg[data-f="${f}"]`, root); if(!seg) return;
   const vals = Array.isArray(v) ? v : [v];
-  $$('button', seg).forEach(b => b.classList.toggle('on', vals.includes(b.dataset.val)));
+  $$('button', seg).forEach(b => press(b, vals.includes(b.dataset.val)));
 };
 
-function resetDaily(){ const r=$('#v-daily'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
-  $('#d-date').value=today(); ['#d-apap','#d-apron','#d-ftf','#d-notes','#d-sleeph','#d-moodnote'].forEach(s=>$(s).value='');
-  prefillSleep(); updateWeekly();
-  const last = [...entries].reverse().find(e=>e.type==='daily');
-  if (last && last.celecoxib!=='') setSeg(r,'celecoxib',last.celecoxib); // carry over usual dose
+const clearSegs = r => $$('.seg button',r).forEach(b=>press(b,false));
+// The newest check-in for a date (older logs can hold two for one day).
+const dailyFor = d => entries.filter(e=>e.type==='daily' && e.date===d).reduce((a,b)=> !a || (b.savedAt||'') >= (a.savedAt||'') ? b : a, null);
+function resetDaily(date){ const r=$('#v-daily'); clearSegs(r);
+  $('#d-date').value=date||today(); ['#d-apap','#d-apron','#d-ftf','#d-notes','#d-sleeph','#d-moodnote'].forEach(s=>$(s).value='');
+  prefillSleep(); updateWeekly(); carryDose();
   sites = { skinSites:{}, painSites:{} }; drawMaps();
-  $('#save-daily').textContent='Save daily entry'; }
-function resetEpisode(){ const r=$('#v-episode'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
-  $('#e-when').value=nowLocal(); ['#e-trigger-other','#e-days','#e-notes'].forEach(s=>$(s).value='');
-  $('#save-episode').textContent='Save episode'; }
+  $('#save-daily').textContent='Save check-in'; markClean('daily'); }
+// Usual dose, filled in from the last entry and marked as such.
+function carryDose(){
+  const last = [...entries].reverse().find(e=>e.type==='daily' && e.id!==editingId && e.celecoxib);
+  if (last) setSeg($('#v-daily'),'celecoxib',last.celecoxib);
+  $('#cele-hint').textContent = last ? `Carried over from ${last.date}, tap to change.` : '';
+}
+$$('.seg[data-f="celecoxib"] button').forEach(b=>b.addEventListener('click',()=>$('#cele-hint').textContent=''));
+function resetEpisode(date){ const r=$('#v-episode'); clearSegs(r);
+  $('#e-when').value=date && date!==today() ? `${date}T12:00` : nowLocal(); ['#e-trigger-other','#e-days','#e-notes'].forEach(s=>$(s).value='');
+  $('#save-episode').textContent='Save episode'; markClean('episode'); }
 
 // ---------- Body map ----------
 // Regions: [id, label, view, shape, ...geom]. Front view: patient's right is on the viewer's left. Back view: patient's left is on the viewer's left.
@@ -765,49 +841,81 @@ const sitesText = (obj, skin) => Object.entries(obj||{}).map(([id,v])=>`${REGION
 const DAILY_SEGS = ['function','mood','energy','motivation','stress','anxiety','irritability','painMood','sleepQ','phq1','phq2','gad1','gad2','amStiff','easedBy','night','pain','painMax','tension','neck','joints','celecoxib','skin'];
 // ---------- Mood helpers ----------
 const FREQ_SCORE = {'Not at all':0,'Several days':1,'More than half':2,'Nearly every day':3};
+// Each pair is scored only when both of its questions are answered.
 function weeklyScores(e){
   const v = ['phq1','phq2','gad1','gad2'].map(f => FREQ_SCORE[e[f]]);
-  if (v.every(x => x === undefined)) return null;
-  return { phq: (v[0]??0)+(v[1]??0), gad: (v[2]??0)+(v[3]??0) };
+  const pair = (a, b) => a === undefined || b === undefined ? null : a + b;
+  return { phq: pair(v[0], v[1]), gad: pair(v[2], v[3]) };
 }
+const weeklyDone = e => { const s = weeklyScores(e); return s.phq != null && s.gad != null; };
+const weeklyHigh = e => { const s = weeklyScores(e); return s.phq >= 3 || s.gad >= 3; };
+const WEEKLY_ADVICE = '3 or more is the usual cut-off for a closer look. It is a screen, not a diagnosis. Worth booking with your own GP. If you ever feel unsafe, call or text 9-8-8, any time.';
 function updateWeekly(){
   const r = $('#v-daily'); const cur = {}; ['phq1','phq2','gad1','gad2'].forEach(f => cur[f] = getSeg(r,f));
   const sc = weeklyScores(cur);
-  $('#weekly-score').innerHTML = sc ? `PHQ-2 <b>${sc.phq}</b>/6 · GAD-2 <b>${sc.gad}</b>/6${(sc.phq>=3||sc.gad>=3) ? ' · 3 or more is the usual screening cut-off. Worth a conversation with your GP or a colleague you trust.' : ''}` : '';
-  const since = new Date(Date.now()-6*864e5).toISOString().slice(0,10);
-  const last = [...entries].reverse().find(e => e.type==='daily' && e.phq2Score!=null && e.id!==editingId);
+  $('#weekly-score').innerHTML = [sc.phq != null && `PHQ-2 <b>${sc.phq}</b>/6`, sc.gad != null && `GAD-2 <b>${sc.gad}</b>/6`].filter(Boolean).join(', ')
+    + (weeklyHigh(cur) ? `<br>${WEEKLY_ADVICE}` : '');
+  const since = addDays(today(), -6);
+  const last = [...entries].reverse().find(e => e.type==='daily' && e.id!==editingId && weeklyDone(e));
   const due = !last || last.date < since;
-  $('#weekly-due').textContent = due ? '· due' : `· done ${last.date}`;
+  $('#weekly-due').textContent = due ? 'due' : `done ${last.date}`;
   if (due && !editingId) $('#weekly-check').open = true;
 }
 $$('#weekly-check .seg button').forEach(b => b.addEventListener('click', () => setTimeout(updateWeekly)));
+let sleepAuto = null; // the value that was filled in, so it can follow the date
 function prefillSleep(){
-  const d = $('#d-date').value || today();
+  const d = $('#d-date').value || today(), box = $('#d-sleeph');
+  if (sleepAuto!=null && box.value===sleepAuto) box.value = '';
   const hd = entries.find(e => e.type==='healthday' && e.date===d && e.sleepH!=null);
-  if (hd && !$('#d-sleeph').value) { $('#d-sleeph').value = hd.sleepH; $('#sleep-hint').textContent = 'Filled in from your Health import.'; }
-  else $('#sleep-hint').textContent = '';
+  sleepAuto = hd && !box.value ? String(hd.sleepH) : null;
+  if (sleepAuto) box.value = sleepAuto;
+  $('#sleep-hint').textContent = sleepAuto ? 'Filled in from your Health import.' : '';
 }
-$('#d-date').addEventListener('change', prefillSleep);
+// One check-in per date: picking a date that already has one opens it.
+let dailyDate = today();
+$('#d-date').addEventListener('focus', () => { dailyDate = $('#d-date').value; });
+$('#d-date').addEventListener('change', () => {
+  const d = $('#d-date').value || today(), e = dailyFor(d);
+  if (e?.id===editingId || (!e && !editingId)) { dailyDate = d; return prefillSleep(); }
+  $('#d-date').value = dailyDate;
+  if (!e) { // a saved check-in is open: another date starts a new one and leaves the saved one where it is
+    if (formDirty('daily') && !confirm(`Start a new check-in for ${d}? Unsaved changes to ${dailyDate} will be dropped.`)) return;
+    editingId = null; dailyDate = d; return resetDaily(d);
+  }
+  if (formDirty('daily') && !confirm(`There is already a check-in for ${d}. Open it and drop what you typed here?`)) return;
+  markClean('daily'); dailyDate = d; edit(e.id);
+});
 
 const EP_SEGS = ['side','trigger','sinceUp','preTension','severity','location','radiates'];
 
 $('#save-daily').onclick = () => {
   const r=$('#v-daily');
-  const e = { id: editingId || crypto.randomUUID(), type:'daily', date: $('#d-date').value || today(), savedAt: new Date().toISOString(),
+  const date = $('#d-date').value || today(), prev = entries.find(x=>x.id===editingId);
+  const e = { ...prev, id: editingId || crypto.randomUUID(), type:'daily', date,
     apap: $('#d-apap').value, apronHours: $('#d-apron').value, fingertipFloorCm: $('#d-ftf').value, notes: $('#d-notes').value,
     sleepHours: $('#d-sleeph').value, moodNote: $('#d-moodnote').value };
   DAILY_SEGS.forEach(f => e[f]=getSeg(r,f));
-  const sc = weeklyScores(e); if (sc) { e.phq2Score = sc.phq; e.gad2Score = sc.gad; }
+  const sc = weeklyScores(e); delete e.phq2Score; delete e.gad2Score;
+  if (sc.phq != null) e.phq2Score = sc.phq; if (sc.gad != null) e.gad2Score = sc.gad;
   e.skinSites = {...sites.skinSites}; e.painSites = {...sites.painSites};
-  upsert(e); resetDaily(); toast('Daily entry saved');
+  saveCheckin(e, () => { editingId = null; resetDaily(); openView(backTo); });
 };
+// Shared by the full and the quick check-in.
+function saveCheckin(e, after){
+  const before = gameBefore(); putEntry(e); after?.();
+  savedToast('Check-in saved');
+  const quiet = weeklyHigh(e);
+  if (e.date===today() && ['Moderate','Strong'].includes(e.tension) && !recovering()) offerRecovery(null, choice => gameAfter(before, quiet || choice!=='train'));
+  else gameAfter(before, quiet);
+}
 $('#save-episode').onclick = () => {
   const r=$('#v-episode');
   const when = $('#e-when').value || nowLocal();
-  const e = { id: editingId || crypto.randomUUID(), type:'episode', date: when.slice(0,10), when, savedAt: new Date().toISOString(),
+  const prev = entries.find(x=>x.id===editingId);
+  const e = { ...prev, id: editingId || crypto.randomUUID(), type:'episode', date: when.slice(0,10), when,
     triggerOther: $('#e-trigger-other').value, recoveryDays: $('#e-days').value, notes: $('#e-notes').value };
   EP_SEGS.forEach(f => e[f]=getSeg(r,f));
-  upsert(e); resetEpisode(); toast('Episode saved');
+  const before = gameBefore(); putEntry(e); editingId = null; resetEpisode(); openView(backTo); savedToast('Spasm saved'); gameAfter(before, true);
 };
 // ---------- Workouts ----------
 const WO_SEGS = ['activity','rpe','backDuring','backNext'];
@@ -842,10 +950,10 @@ function lastTime(name){
 }
 function setRow(box, kind, val = {}, tgt = {}){
   const k = KINDS[kind]; const r = document.createElement('div'); r.className = 'setrow';
-  r.innerHTML = `<span class="n"></span><input inputmode="decimal" class="a"><input inputmode="decimal" class="b"><button type="button" class="same" title="Same as previous set">=↑</button><button type="button" class="ok">✓</button><button type="button" class="x">×</button>`;
+  r.innerHTML = `<span class="n"></span><input inputmode="decimal" class="a"><input inputmode="decimal" class="b"><button type="button" class="same" title="Same as previous set" aria-label="Same as previous set">=↑</button><button type="button" class="ok" aria-label="Done as planned">✓</button><button type="button" class="x" aria-label="Remove set">×</button>`;
   const ia = $('.a', r), ib = $('.b', r);
-  ia.value = val[k.a] ?? ''; ib.value = val[k.b] ?? ''; ia.placeholder = tgt[k.a] ?? ''; ib.placeholder = tgt[k.b] ?? '';
-  const mark = () => r.classList.toggle('done', !!(ia.value || ib.value));
+  ia.value = val[k.a] ?? ''; ib.value = val[k.b] ?? ''; ia.setAttribute('aria-label', k.la); ib.setAttribute('aria-label', k.lb); ia.placeholder = tgt[k.a] ?? ''; ib.placeholder = tgt[k.b] ?? '';
+  const mark = () => { const d = !!(ia.value || ib.value); r.classList.toggle('done', d); $('.ok', r).setAttribute('aria-pressed', d); };
   ia.oninput = ib.oninput = mark;
   $('.ok', r).onclick = () => {
     if (r.classList.contains('done')) { ia.value = ''; ib.value = ''; }
@@ -868,8 +976,8 @@ function showLast(box){
 function exRow(x = {}, mode = 'values'){
   x = normEx({ name:'', ...x, sets: x.sets ?? [] });
   const box = document.createElement('div'); box.className = 'exb'; box.dataset.kind = x.kind || 'wt';
-  box.innerHTML = `<div class="exb-h"><input class="nm" list="ex-names" placeholder="Exercise, e.g. Goblet squat"><button type="button" class="x">×</button></div>
-    <div class="opts"><select class="kd">${Object.entries(KINDS).map(([k,v]) => `<option value="${k}">${v.label}</option>`).join('')}</select><label><input type="checkbox" class="ps"> each side</label></div>
+  box.innerHTML = `<div class="exb-h"><input class="nm" list="ex-names" placeholder="Exercise, e.g. Goblet squat" aria-label="Exercise name"><button type="button" class="x" aria-label="Remove exercise">×</button></div>
+    <div class="opts"><select class="kd" aria-label="What to record">${Object.entries(KINDS).map(([k,v]) => `<option value="${k}">${v.label}</option>`).join('')}</select><label><input type="checkbox" class="ps"> each side</label></div>
     ${x.cue ? `<div class="cue">${esc(x.cue)}</div>` : ''}<div class="last"></div>
     <div class="sethead"></div><div class="sets"></div>
     <div class="row"><button type="button" class="ghost addset" style="flex:1">+ Set</button><button type="button" class="ghost allset" style="flex:1">✓ All as planned</button></div>`;
@@ -913,17 +1021,21 @@ $('#ex-repeat').onclick = () => {
 };
 function refreshExNames(){ const names = new Set(); entries.forEach(e => (e.exercises||[]).forEach(x => names.add(x.name)));
   $('#ex-names').innerHTML = [...names].sort().map(n=>`<option value="${esc(n)}">`).join(''); }
-function resetWorkout(){ const r=$('#v-workout'); $$('.seg button',r).forEach(b=>b.classList.remove('on'));
-  $('#w-when').value=nowLocal(); ['#w-activity-other','#w-min','#w-km','#w-kcal','#w-notes'].forEach(q=>$(q).value='');
-  $('#w-plan').value=''; $('#ex-list').innerHTML=''; syncGym(); refreshExNames(); $('#save-workout').textContent='Save workout'; }
+function resetWorkout(date){ clearSegs($('#workout-form'));
+  $('#w-when').value=date && date!==today() ? `${date}T12:00` : nowLocal(); ['#w-activity-other','#w-min','#w-km','#w-kcal','#w-notes'].forEach(q=>$(q).value='');
+  $('#w-plan').value=''; $('#ex-list').innerHTML=''; syncGym(); refreshExNames(); $('#save-workout').textContent='Save workout'; markClean('workout'); }
 $('#save-workout').onclick = () => {
   const r=$('#v-workout'); const when=$('#w-when').value||nowLocal(); const prev = entries.find(x=>x.id===editingId);
-  const e = { id: editingId || crypto.randomUUID(), type:'workout', date: when.slice(0,10), when, savedAt:new Date().toISOString(), source: prev?.source || 'manual',
+  const e = { ...prev, id: editingId || crypto.randomUUID(), type:'workout', date: when.slice(0,10), when, source: prev?.source || 'manual',
     activityOther:$('#w-activity-other').value, minutes:$('#w-min').value, km:$('#w-km').value, kcal:$('#w-kcal').value, notes:$('#w-notes').value, exercises: readEx() };
   WO_SEGS.forEach(f => e[f]=getSeg(r,f));
   e.planSession = $('#w-plan').value || prev?.planSession || '';
+  if (!prev && e.planSession) e.planPhase = String(phase());
   if (!e.activity && !e.activityOther) return toast('Pick an activity');
-  upsert(e); resetWorkout(); toast('Workout saved'); if (typeof renderPlan==='function') renderPlan();
+  const before = gameBefore(); putEntry(e); editingId = null; resetWorkout(); window.scrollTo(0,0); savedToast('Workout saved');
+  const sore = e.backDuring==='Tweaked it' || ['Worse','Flare'].includes(e.backNext); // no celebration on a bad back
+  if (prev || sore) gameAfter(before, sore);
+  else { try { window.GameUI?.afterWorkout?.(e.id, before); } catch (err) { console.error(err); } }
 };
 
 // ---------- Apple Health import (via Shortcut + clipboard) ----------
@@ -951,6 +1063,7 @@ function importHealth(text){
   const h = parseHealth(text);
   const fields = Object.keys(h).filter(k => !['date','workouts'].includes(k));
   if (!fields.length && !h.workouts.length) return toast('No Health numbers found in that text');
+  const before = gameBefore();
   const existing = entries.find(e => e.type==='healthday' && e.date===h.date);
   const hd = { ...(existing||{}), id: existing?.id || crypto.randomUUID(), type:'healthday', date:h.date, savedAt:new Date().toISOString() };
   fields.forEach(k => hd[k] = h[k]);
@@ -964,8 +1077,9 @@ function importHealth(text){
       minutes: w.minutes ?? '', kcal: w.kcal ?? '', km: w.km ?? '', rpe:'', backDuring:'', backNext:'', exercises:[], notes:'' });
     added++;
   });
-  upsert(hd); showHealthDay(h.date);
-  toast(`Imported ${h.date}: ${fields.length} numbers, ${added} workout${added===1?'':'s'}`);
+  upsert(hd); // leaves a workout that is being edited alone
+  showHealthDay(h.date); gameAfter(before);
+  savedToast(`Imported ${h.date}: ${fields.length} numbers, ${added} workout${added===1?'':'s'}`);
 }
 function showHealthDay(date){
   const hd = entries.find(e => e.type==='healthday' && e.date===(date||today()));
@@ -975,41 +1089,47 @@ const healthChips = hd => [hd.steps!=null && `${hd.steps} steps`, hd.activeKcal!
   hd.restingHR!=null && `resting HR ${hd.restingHR}`, hd.hrv!=null && `HRV ${hd.hrv}`, hd.sleepH!=null && `sleep ${hd.sleepH} h`, hd.weightKg!=null && `${hd.weightKg} kg`].filter(Boolean);
 $('#health-paste').onclick = async () => {
   try { const t = await navigator.clipboard.readText(); importHealth(t); }
-  catch { toast('Clipboard blocked. Use the paste box below.'); $('#v-workout details').open = true; }
+  catch { toast('Clipboard blocked. Use the paste box below.'); const d = $('#health-text').closest('details'); d.open = true; }
 };
 $('#health-import').onclick = () => { importHealth($('#health-text').value); $('#health-text').value=''; };
 
-function upsert(e){ const i=entries.findIndex(x=>x.id===e.id); if(i>=0) entries[i]=e; else entries.push(e);
-  entries.sort((a,b)=>(a.when||a.date).localeCompare(b.when||b.date)); store(entries); editingId=null; render(); }
 
 function edit(id){
-  const e = entries.find(x=>x.id===id); if(!e) return; editingId=id;
-  if (e.type==='daily'){ const r=$('#v-daily'); show('daily'); $('#d-date').value=e.date; $('#d-apap').value=e.apap||''; $('#d-apron').value=e.apronHours||'';
-    $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; $('#d-sleeph').value=e.sleepHours||''; $('#d-moodnote').value=e.moodNote||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f]));
-    sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); updateWeekly(); $('#save-daily').textContent='Update entry'; }
-  else if (e.type==='workout'){ const r=$('#v-workout'); show('workout'); $('#w-when').value=e.when; $('#w-activity-other').value=e.activityOther||'';
+  const e = entries.find(x=>x.id===id); if(!e) return false;
+  if (!FORM_VIEWS[e.type]) { toast('This one can be deleted, not edited'); return false; }
+  if (editingId===id) { openView(e.type); return true; }
+  if (!leaveEdit()) return false;
+  if (formDirty(e.type) && !confirm('Open this entry and drop what you typed in the form?')) return false;
+  RESET[e.type](); openView(e.type); editingId=id;
+  if (e.type==='daily'){ const r=$('#v-daily'); $('#d-date').value=dailyDate=e.date; $('#d-apap').value=e.apap||''; $('#d-apron').value=e.apronHours||'';
+    $('#d-ftf').value=e.fingertipFloorCm||''; $('#d-notes').value=e.notes||''; $('#d-sleeph').value=e.sleepHours||''; $('#d-moodnote').value=e.moodNote||''; DAILY_SEGS.forEach(f=>setSeg(r,f,e[f]??''));
+    $('#cele-hint').textContent=''; if (e.celecoxib===undefined) carryDose(); // saved from the quick check-in, so the dose was never asked
+    prefillSleep();
+    sites = { skinSites:{...(e.skinSites||{})}, painSites:{...(e.painSites||{})} }; drawMaps(); updateWeekly(); $('#save-daily').textContent='Update check-in'; }
+  else if (e.type==='workout'){ const r=$('#v-workout'); $('#w-when').value=e.when; $('#w-activity-other').value=e.activityOther||'';
     $('#w-min').value=e.minutes??''; $('#w-km').value=e.km??''; $('#w-kcal').value=e.kcal??''; $('#w-notes').value=e.notes||'';
-    WO_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#w-plan').value=e.planSession||''; $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(x => exRow(normEx(x), 'values')); syncGym(); $('#save-workout').textContent='Update workout'; }
-  else if (e.type==='healthday'){ return toast('Health imports can be re-imported or deleted, not edited'); }
-  else { const r=$('#v-episode'); show('episode'); $('#e-when').value=e.when; $('#e-trigger-other').value=e.triggerOther||''; $('#e-days').value=e.recoveryDays||'';
-    $('#e-notes').value=e.notes||''; EP_SEGS.forEach(f=>setSeg(r,f,e[f])); $('#save-episode').textContent='Update episode'; }
-  window.scrollTo(0,0);
+    WO_SEGS.forEach(f=>setSeg(r,f,e[f]??'')); $('#w-plan').value=e.planSession||''; $('#ex-list').innerHTML=''; (e.exercises||[]).forEach(x => exRow(normEx(x), 'values')); syncGym(); $('#save-workout').textContent='Update workout'; }
+  else { const r=$('#v-episode'); $('#e-when').value=e.when; $('#e-trigger-other').value=e.triggerOther||''; $('#e-days').value=e.recoveryDays||'';
+    $('#e-notes').value=e.notes||''; EP_SEGS.forEach(f=>setSeg(r,f,e[f]??'')); $('#save-episode').textContent='Update episode'; }
+  markClean(e.type);
+  if (e.type==='workout') $('#workout-form').scrollIntoView();
+  return true;
 }
-function del(id){ if(!confirm('Delete this entry?')) return; entries=entries.filter(x=>x.id!==id); store(entries); render(); }
+const del = id => removeEntry(id);
 
 const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function render(){
   // stats
-  const cutoff = new Date(Date.now()-14*864e5).toISOString().slice(0,10);
-  const recent = entries.filter(e=>e.date>=cutoff);
+  const cutoff = addDays(today(), -13);
+  const recent = entries.filter(e=>e.date>=cutoff && e.date<=today());
   const daily = recent.filter(e=>e.type==='daily');
   const num = v => v===''||v==null ? null : parseFloat(String(v).replace('+',''));
-  const avg = a => { const v=a.filter(x=>x!=null&&!isNaN(x)); return v.length? (v.reduce((s,x)=>s+x,0)/v.length).toFixed(1) : '–'; };
+  const avg = a => { const v=a.filter(x=>x!=null&&!isNaN(x)); return v.length? (v.reduce((s,x)=>s+x,0)/v.length).toFixed(1) : 'n/a'; };
   const stats = [
-    ['Avg function (0–10)', avg(daily.map(e=>num(e.function)))],
-    ['Avg mood (0–10)', avg(daily.map(e=>num(e.mood)))],
-    ['Avg stress (0–10)', avg(daily.map(e=>num(e.stress)))],
-    ['Avg energy (0–10)', avg(daily.map(e=>num(e.energy)))],
+    ['Avg function (0 to 10)', avg(daily.map(e=>num(e.function)))],
+    ['Avg mood (0 to 10)', avg(daily.map(e=>num(e.mood)))],
+    ['Avg stress (0 to 10)', avg(daily.map(e=>num(e.stress)))],
+    ['Avg energy (0 to 10)', avg(daily.map(e=>num(e.energy)))],
     ['Avg sleep (h)', avg(daily.map(e=>num(e.sleepHours)))],
     ['Avg psoriasis spots', avg(daily.map(e=>Object.keys(e.skinSites||{}).length))],
     ['Avg AM stiffness (min)', avg(daily.map(e=>num(e.amStiff)))],
@@ -1017,12 +1137,12 @@ function render(){
     ['Nights woken after 2am', daily.filter(e=>e.night==='After 2am'||e.night==='Both').length + ' / ' + daily.length],
     ['Episodes', recent.filter(e=>e.type==='episode').length],
     ['Workouts', recent.filter(e=>e.type==='workout').length],
-    ['Avg kcal (days logged)', (() => { const t={}; recent.filter(e=>e.type==='food').forEach(e=>t[e.date]=(t[e.date]||0)+(e.kcal||0)); const v=Object.values(t); return v.length? Math.round(v.reduce((a,b)=>a+b,0)/v.length) : '–'; })()],
-    ['Avg steps', (v => v==='–' ? v : Math.round(v))(avg(recent.filter(e=>e.type==='healthday').map(e=>e.steps??null)))],
+    ['Avg kcal (days logged)', (() => { const t={}; recent.filter(e=>e.type==='food').forEach(e=>t[e.date]=(t[e.date]||0)+(e.kcal||0)); const v=Object.values(t); return v.length? Math.round(v.reduce((a,b)=>a+b,0)/v.length) : 'n/a'; })()],
+    ['Avg steps', (v => v==='n/a' ? v : Math.round(v))(avg(recent.filter(e=>e.type==='healthday').map(e=>e.steps??null)))],
   ];
   $('#stats').innerHTML = stats.map(([k,v])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   // list
-  const list = [...entries].reverse().filter(e=>e.type!=='food').slice(0,200);
+  const list = [...entries].reverse().filter(e=>!['food','tracker','goals'].includes(e.type)).slice(0,200);
   $('#list').innerHTML = list.length ? list.map(e => {
     let body;
     if (e.type==='daily') body = [
@@ -1030,7 +1150,7 @@ function render(){
       e.mood!=null && e.mood!=='' && `mood ${e.mood}/10`,
       e.energy && `energy ${e.energy}/10`, e.stress && `stress ${e.stress}/10`, e.anxiety && `anxiety ${e.anxiety}/10`,
       e.sleepHours && `slept ${e.sleepHours} h${e.sleepQ ? ` (${e.sleepQ.toLowerCase()})` : ''}`,
-      e.phq2Score!=null && `PHQ-2 ${e.phq2Score}, GAD-2 ${e.gad2Score}`, e.moodNote && `mood note: ${e.moodNote}`,
+      e.phq2Score!=null && `PHQ-2 ${e.phq2Score}`, e.gad2Score!=null && `GAD-2 ${e.gad2Score}`, e.moodNote && `mood note: ${e.moodNote}`,
       Object.keys(e.skinSites||{}).length && `skin: ${sitesText(e.skinSites,true)}`,
       Object.keys(e.painSites||{}).length && `pain: ${sitesText(e.painSites)}`,
       e.amStiff && `AM stiffness ${e.amStiff} min`, e.easedBy && `eased by ${e.easedBy.toLowerCase()}`,
@@ -1042,14 +1162,17 @@ function render(){
       e.source==='health' && 'from Health', e.planSession && `plan ${e.planSession}` ].filter(Boolean).join(' · ');
     else if (e.type==='healthday') body = healthChips(e).join(' · ');
     else if (e.type==='weight') body = `${e.kg} kg`;
+    else if (e.type==='flare') body = e.end ? (e.end===e.date ? 'recovery day' : `until ${e.end}`) : 'still on';
     else body = [ e.side, e.trigger==='Other'? e.triggerOther : e.trigger, e.severity!=='' && `${e.severity}/10`, e.sinceUp && `${e.sinceUp} after rising`,
       e.preTension && e.preTension!=='No' && `tension ${e.preTension.toLowerCase()}` ].filter(Boolean).join(' · ');
-    const TAG = {episode:['ep','Episode'], workout:['wo','Workout'], healthday:['hd','Health'], weight:['hd','Weight'], daily:['','Daily']}[e.type] || ['', e.type];
-    return `<div class="entry"><span class="tag ${TAG[0]}">${TAG[1]}</span>
+    const TAG = {episode:['ep','Spasm'], workout:['wo','Workout'], healthday:['hd','Health'], weight:['hd','Weight'], daily:['','Check-in'], flare:['fl','Flare']}[e.type] || ['', e.type];
+    return `<div class="entry"><span class="tag ${TAG[0]}">${esc(TAG[1])}</span>
       <b>${esc(e.when ? e.when.replace('T',' ') : e.date)}</b><div>${esc(body)}</div>
       ${e.notes?`<div class="hint">${esc(e.notes)}</div>`:''}
-      <div class="row">${['healthday','weight'].includes(e.type)?'':`<button class="ghost" onclick="edit('${e.id}')">Edit</button>`}<button class="ghost danger" onclick="del('${e.id}')">Delete</button></div></div>`;
-  }).join('') : '<div class="hint">No entries yet.</div>';
+      <div class="row">${FORM_VIEWS[e.type]?`<button type="button" class="ghost" data-edit="${esc(e.id)}">Edit</button>`:''}<button type="button" class="ghost danger" data-del="${esc(e.id)}">Delete</button></div></div>`;
+  }).join('') : '<div class="empty"><b>Nothing logged yet</b>Your check-ins, workouts and spasms will be listed here.</div>';
+  $$('#list [data-edit]').forEach(b => b.onclick = () => edit(b.dataset.edit));
+  $$('#list [data-del]').forEach(b => b.onclick = () => del(b.dataset.del));
   renderTrends();
 }
 function spark(points, max, color, label){
@@ -1059,7 +1182,7 @@ function spark(points, max, color, label){
   const d = points.map((p,i)=>`${i?'L':'M'}${xs(p).toFixed(1)},${ys(p).toFixed(1)}`).join('');
   const dots = points.map(p=>`<circle cx="${xs(p).toFixed(1)}" cy="${ys(p).toFixed(1)}" r="2" fill="${color}"/>`).join('');
   const lastV = points[points.length-1].y;
-  return `<div class="hint">${label} · latest <b>${lastV}</b></div><svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+  return `<div class="hint">${label}, latest <b>${lastV}</b></div><svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     <line x1="0" y1="${H-3}" x2="${W}" y2="${H-3}" stroke="var(--line)"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2"/>${dots}</svg>`;
 }
 function renderTrends(){
@@ -1069,15 +1192,15 @@ function renderTrends(){
   const series = fn => daily.map(e=>({x:idx(e.date), y:fn(e)})).filter(p=>p.y!=null && p.y!=='' && !isNaN(p.y)).map(p=>({x:p.x,y:+p.y}));
   const skinScore = e => e.skinSites ? Object.values(e.skinSites).reduce((s,v)=>s+v,0) : null;
   $('#trends').innerHTML =
-    spark(series(e=>e.function), 10, '#2f6fb0', 'Function (0–10)') +
-    spark(series(e=>e.mood), 10, '#2e7d32', 'Mood (0–10)') +
-    spark(series(e=>e.energy), 10, '#c08a00', 'Energy (0–10)') +
-    spark(series(e=>e.stress), 10, '#b3261e', 'Stress (0–10)') +
-    spark(series(e=>e.sleepHours), 10, '#6a4fb3', 'Sleep (hours)') +
-    spark(series(e=>e.phq2Score), 6, '#555', 'PHQ-2 (weekly, 0–6)') +
-    spark(series(e=>e.painMax), 10, '#b3261e', 'Worst back pain (0–10)') +
-    spark(series(skinScore), Math.max(6, ...series(skinScore).map(p=>p.y)), '#e8875a', 'Psoriasis load (sum of spot severities)');
-  const since = new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+    spark(series(e=>e.function), 10, 'var(--accent2)', 'Function (0 to 10)') +
+    spark(series(e=>e.mood), 10, 'var(--good)', 'Mood (0 to 10)') +
+    spark(series(e=>e.energy), 10, 'var(--xp)', 'Energy (0 to 10)') +
+    spark(series(e=>e.stress), 10, 'var(--slip)', 'Stress (0 to 10)') +
+    spark(series(e=>e.sleepHours), 10, 'var(--recover)', 'Sleep (hours)') +
+    spark(series(e=>e.phq2Score), 6, 'var(--muted)', 'PHQ-2 (weekly, 0 to 6)') +
+    spark(series(e=>e.painMax), 10, 'var(--slip)', 'Worst back pain (0 to 10)') +
+    spark(series(skinScore), Math.max(6, ...series(skinScore).map(p=>p.y)), 'var(--accent2)', 'Psoriasis load (sum of spot severities)');
+  const since = addDays(today(), -29);
   const recent = entries.filter(e=>e.type==='daily' && e.date>=since);
   const tally = (f) => { const t={}; recent.forEach(e=>Object.entries(e[f]||{}).forEach(([id,v])=>{ t[id]=t[id]||{n:0,s:0}; t[id].n++; t[id].s+=v; })); 
     return Object.entries(t).sort((a,b)=>b[1].n-a[1].n).slice(0,8); };
@@ -1093,7 +1216,7 @@ async function shareOrDownload(name, text, mime){
 }
 $('#exp-csv').onclick = () => {
   const cols = ['type','date','when',...DAILY_SEGS,'phq2Score','gad2Score','sleepHours','moodNote','skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
-    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','savedAt'];
+    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','key','value','end','planPhase','goal','goalKg','weeklySessions','savedAt'];
   const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
     if (c==='exercises') v = (v||[]).map(x=>`${x.name}: ${fmtSets(x)}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
@@ -1101,33 +1224,98 @@ $('#exp-csv').onclick = () => {
 };
 // Backup = entries + food library (with favourites) + settings/profile. Restore also accepts the older plain-array format.
 $('#exp-json').onclick = () => shareOrDownload(`healthlog-backup-${today()}.json`,
-  JSON.stringify({ version: 2, entries, foodLib: typeof foodLib !== 'undefined' ? foodLib : {}, settings: typeof settings !== 'undefined' ? settings : {} }, null, 1), 'application/json');
+  JSON.stringify({ version: 3, entries, foodLib: typeof foodLib !== 'undefined' ? foodLib : {}, settings: typeof settings !== 'undefined' ? settings : {} }, null, 1), 'application/json');
 $('#imp-json').onchange = async ev => {
   const f = ev.target.files[0]; if(!f) return;
   try { const raw = JSON.parse(await f.text()); const data = Array.isArray(raw) ? raw : raw.entries; if(!Array.isArray(data)) throw 0;
-    const ids = new Set(entries.map(e=>e.id)); let n=0; data.forEach(e=>{ if(e&&e.id&&!ids.has(e.id)){ entries.push(e); n++; } });
-    entries.sort((a,b)=>(a.when||a.date).localeCompare(b.when||b.date)); store(entries);
+    const before = gameBefore(); const ids = new Set(entries.map(e=>e.id)); let n=0; data.forEach(e=>{ if(e&&e.id&&!ids.has(e.id)){ ids.add(e.id); entries.push(e); n++; } });
+    entries.sort(byWhen); store(entries);
     let nf = 0;
     if (!Array.isArray(raw) && raw.foodLib && typeof foodLib !== 'undefined') { Object.entries(raw.foodLib).forEach(([k,v]) => { if (!foodLib[k]) nf++; foodLib[k] = { ...v, fav: !!(v.fav || foodLib[k]?.fav) }; }); saveLib(); }
     if (!Array.isArray(raw) && raw.settings && typeof settings !== 'undefined') { Object.entries(raw.settings).forEach(([k,v]) => { if (settings[k] == null || settings[k] === '') settings[k] = v; }); saveSettings(); }
-    render(); if (typeof renderFood==='function') renderFood(); if (typeof renderPlan==='function') renderPlan();
-    toast(`Restored ${n} entries${nf ? ` and ${nf} foods` : ''}`);
+    refreshAll(); gameAfter(before, true);
+    savedToast(`Restored ${n} entries${nf ? ` and ${nf} foods` : ''}`);
   } catch { toast('Could not read that file'); }
   ev.target.value='';
 };
 
-// nav
-function show(v){ $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v)); $$('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); if(v==='history') render(); if(v==='food' && typeof renderFood==='function') renderFood(); if(v==='workout' && typeof renderPlan==='function') renderPlan(); }
-$$('nav button').forEach(b=>b.onclick=()=>{ if(editingId){ editingId=null; resetDaily(); resetEpisode(); resetWorkout(); } show(b.dataset.v); });
+// ---------- Navigation ----------
+// Tabs: today, workout, food, progress, trophies. Opened from elsewhere, with a Back button: daily, episode, settings.
+const TITLES = { today:'Today', workout:'Train', food:'Food', progress:'Progress', trophies:'Trophies', settings:'Settings', daily:'Check-in', episode:'Spasm' };
+const SUBPAGES = ['daily','episode','settings'];
+let view = 'today', backTo = 'today', progSeg = 'calendar';
+const FORM_VIEWS = { daily:'#v-daily', episode:'#v-episode', workout:'#workout-form' };
+const cleanForm = {};
+// A form's contents as text, to tell whether anything was typed or tapped since it was opened.
+const formText = v => { const r = $(FORM_VIEWS[v]); return JSON.stringify([$$('input,select,textarea', r).map(i => i.type==='checkbox' ? i.checked : i.value), $$('.seg button.on', r).map(b => b.parentElement.dataset.f + b.dataset.val), v==='daily' ? sites : 0]); };
+const markClean = v => { cleanForm[v] = formText(v); };
+const formDirty = v => cleanForm[v] !== undefined && cleanForm[v] !== formText(v);
+const RESET = { daily:() => resetDaily(), episode:() => resetEpisode(), workout:() => resetWorkout() };
+// Leaving an entry that is being edited: ask first if it was changed, then let go of it so the next save makes a new entry.
+function leaveEdit(){
+  if (!editingId) return true;
+  const type = entries.find(e => e.id===editingId)?.type;
+  if (FORM_VIEWS[type] && formDirty(type) && !confirm('Leave without saving your changes?')) return false;
+  editingId = null; RESET[type]?.(); return true;
+}
+// opts: date (food, workout, episode, daily), seg (progress: calendar, trends, entries). Returns false if the user chose to stay.
+function show(v, opts = {}){
+  if (v==='history') { v = 'progress'; opts = { seg:'entries', ...opts }; }
+  if (!TITLES[v]) v = 'today';
+  if (!leaveEdit()) return false;
+  if (v==='daily') { const d = opts.date || today(), e = dailyFor(d); if (e) return edit(e.id); if (!formDirty('daily')) { resetDaily(d); } else if (opts.date) $('#d-date').value = d; }
+  if (v==='episode' && !formDirty('episode')) resetEpisode(opts.date);
+  if (v==='workout') { if (!formDirty('workout')) resetWorkout(opts.date); else if (opts.date) $('#w-when').value = `${opts.date}T12:00`; }
+  if (v==='food' && opts.date) foodDate = opts.date;
+  if (opts.seg) progSeg = opts.seg;
+  openView(v); return true;
+}
+function openView(v){
+  if (SUBPAGES.includes(v)) { if (!SUBPAGES.includes(view)) backTo = view; } else backTo = 'today';
+  view = v;
+  $$('.view').forEach(x=>x.classList.toggle('on', x.id==='v-'+v));
+  const tab = SUBPAGES.includes(v) ? backTo : v;
+  $$('nav button').forEach(b=>{ const on = b.dataset.v===tab; b.classList.toggle('on', on); on ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'); });
+  $('#tb-title').innerHTML = TITLES[v] + (v==='today' ? `<small>${esc(niceDate(today()))}</small>` : '');
+  $('#tb-back').hidden = $('#tb-gear').hidden = SUBPAGES.includes(v); $('#tb-back').hidden = !SUBPAGES.includes(v);
+  $('#tb-spasm').hidden = v==='episode';
+  if (v==='progress') { $$('#prog-seg button').forEach(b => press(b, b.dataset.seg===progSeg)); ['calendar','trends','entries'].forEach(k => $('#prog-'+k).hidden = k!==progSeg); }
+  window.scrollTo(0,0); refreshAll();
+}
+$$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+$$('#prog-seg button').forEach(b=>b.onclick=()=>show('progress',{seg:b.dataset.seg}));
+$('#tb-back').onclick = () => show(backTo);
+$('#tb-spasm').onclick = () => show('episode');
+$('#tb-gear').onclick = () => show('settings');
+$('#save-error-backup').onclick = () => $('#exp-json').click();
+function renderPrivacy(){
+  const on = typeof sync!=='undefined' && sync.on;
+  $('#privacy-line').textContent = (on ? 'Your log is on this device and, encrypted with your passphrase, in your own Dropbox.' : 'Your log is stored on this device only.')
+    + ' Food search sends only the words or barcode you enter. Keep a backup now and then.';
+}
+// The app can stay open overnight: move untouched forms and the food day on to the new date.
+let lastDay = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState!=='visible' || lastDay===today()) return;
+  if (foodDate===lastDay) foodDate = today();
+  lastDay = today(); if (view==='today') openView('today'); else refreshAll();
+});
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); render();
+// Runs once every script has loaded.
+function boot(){ resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); openView('today'); window.Photo?.resume?.(); }
 </script>
-<script src="catalog.js"></script>
-<script src="commonfoods.js"></script>
-<script src="food.js"></script>
-<script src="plan.js"></script>
-<script src="sync.js"></script>
+<script src="catalog.js?v=19"></script>
+<script src="commonfoods.js?v=19"></script>
+<script src="game.js?v=19"></script>
+<script src="food.js?v=19"></script>
+<script src="plan.js?v=19"></script>
+<script src="today.js?v=19"></script>
+<script src="calendar.js?v=19"></script>
+<script src="photo.js?v=19"></script>
+<script src="gameui.js?v=19"></script>
+<script src="sync.js?v=19"></script>
+<script>boot();</script>
 </body>
 </html>

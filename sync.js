@@ -1,7 +1,7 @@
 // ---------- Encrypted Dropbox sync ----------
 // Your data is encrypted on the device (AES-256-GCM, key from your passphrase via PBKDF2-SHA256) and stored as one file
 // in this app's private Dropbox app folder. Dropbox only ever sees ciphertext. Each device merges on open and after changes.
-// Uses globals: $, $$, esc, entries, store, foodLib, saveLib, settings, saveSettings, toast, render, renderFood, renderPlan.
+// Uses globals: $, $$, esc, entries, store, setLS, foodLib, settings, toast, refreshAll.
 
 const SYNC_KEY = 'healthlog.sync';           // device-only: app key, tokens, derived key, last-sync snapshot
 const SYNC_PATH = '/healthlog-data.enc';
@@ -10,7 +10,11 @@ let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {
 const saveSync = () => localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
 
 // ----- base64 helpers
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const b64 = buf => { // in chunks: spreading a large log into one call overflows the call stack
+  const u = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+  return btoa(s);
+};
 const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
 const rand = n => crypto.getRandomValues(new Uint8Array(n));
@@ -97,7 +101,10 @@ function mergeAll(remote) {
   const out = [];
   new Set([...L.keys(), ...R.keys()]).forEach(id => {
     const l = L.get(id), r = R.get(id);
-    if (l && r) out.push(stamp(r) > stamp(l) ? r : l);
+    if (l && r) { // newest wins; on a tie both devices must pick the same copy
+      const a = stamp(l), b = stamp(r);
+      out.push(b > a || (a === b && JSON.stringify(r) > JSON.stringify(l)) ? r : l);
+    }
     else if (l) { if (!last.has(id)) out.push(l); }      // only here: new locally, or deleted on the other device
     else if (r) { if (!last.has(id)) out.push(r); }      // only there: new remotely, or deleted here
   });
@@ -127,17 +134,21 @@ async function syncNow(manual) {
       const remote = remoteFile ? await decryptObj(remoteFile.text, key) : { entries: [], foodLib: {}, settings: {} };
       const m = mergeAll(remote);
       // apply locally
-      entries = m.entries; store(entries, true);
-      foodLib = m.foodLib; localStorage.setItem(FOODLIB_KEY, JSON.stringify(foodLib));
-      settings = m.settings; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      entries = m.entries; const kept = store(entries, true);
+      foodLib = m.foodLib; setLS(FOODLIB_KEY, JSON.stringify(foodLib));
+      settings = m.settings; setLS(SETTINGS_KEY, JSON.stringify(settings));
+      // Remember exactly what is uploaded: anything saved while the upload runs must not look "already synced".
+      const sentIds = entries.map(e => e.id), sentFoods = Object.keys(foodLib);
       const text = await encryptObj({ entries, foodLib, settings, savedBy: navigator.userAgent.slice(0, 60), savedAt: new Date().toISOString() }, key, sync.salt);
       const up = await dbxUpload(text, remoteFile?.rev);
       if (up.conflict) continue; // someone else wrote in between: download and merge again
-      sync.lastIds = entries.map(e => e.id); sync.lastFoods = Object.keys(foodLib); sync.lastSync = new Date().toISOString(); saveSync();
+      // If this device is full and could not store the merged log, keep the old snapshot: next time the missing entries must look new, not deleted.
+      if (kept) { sync.lastIds = sentIds; sync.lastFoods = sentFoods; }
+      sync.lastSync = new Date().toISOString(); saveSync();
       break;
     }
     refreshAll();
-    syncStatus(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${entries.length} entries`);
+    syncStatus(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${entries.length} entries`);
     if (manual) toast('Synced');
   } catch (e) {
     syncStatus(`Not synced: ${e.message || e}`);
@@ -145,12 +156,6 @@ async function syncNow(manual) {
   } finally {
     syncing = false; if (again) { again = false; setTimeout(syncNow, 500); }
   }
-}
-function refreshAll() {
-  try { render(); } catch { }
-  try { if (typeof renderFood === 'function') renderFood(); } catch { }
-  try { if (typeof renderPlan === 'function') renderPlan(); } catch { }
-  try { if (typeof loadProfileForm === 'function') loadProfileForm(); } catch { }
 }
 // Called after any local save; batches changes into one sync a few seconds later.
 window.afterSave = () => { if (!sync.on) return; clearTimeout(timer); timer = setTimeout(syncNow, 4000); syncStatus('Changes waiting to sync…'); };
