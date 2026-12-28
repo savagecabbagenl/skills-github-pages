@@ -384,6 +384,54 @@ details > summary { font-weight:700; font-size:15px; min-height:var(--tap); padd
 .lvchip { width:44px; height:44px; border-radius:50%; border:4px solid var(--xp-fill); display:grid; place-items:center; font-family:var(--font); font-weight:800; font-size:17px; }
 .cheer .primary { background:var(--xp-fill); color:var(--on-xp); }
 
+/* ---------- 5b Journey ---------- */
+.bar.gold div { background:var(--xp-fill); }
+.bar.then div { background:var(--edge); }
+.jlead { margin:0 0 10px; }
+.jrow { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.jline { display:grid; grid-template-columns:24px minmax(0,1fr) 16px; gap:12px; align-items:center; width:100%; min-height:56px; padding:9px 0; border:0; border-top:1px solid var(--line); background:none; color:var(--ink); font-size:16px; text-align:left; }
+.jline:first-of-type { border-top:0; }
+.jline .hint { display:block; margin:0; }
+.jline .bar { height:7px; margin-top:6px; }
+.jline > .ic { color:var(--muted); }
+.trailmap { display:block; width:100%; height:auto; max-height:460px; border-radius:var(--r-ctl); background:var(--accent-soft); }
+.trailmap .land { fill:var(--good-soft); }
+.trailmap path { stroke-linejoin:round; stroke-linecap:round; }
+.trailmap .way { fill:none; stroke:var(--edge); stroke-width:3; stroke-dasharray:1 6; }
+.trailmap .walked { fill:none; stroke:var(--accent2); stroke-width:4; }
+.trailmap circle { fill:var(--card); stroke:var(--edge); stroke-width:2; }
+.trailmap circle.got { fill:var(--accent2); stroke:var(--card); }
+.trailmap circle.me-halo { fill:var(--xp-fill); stroke:none; opacity:.35; }
+.trailmap circle.me { fill:var(--xp-fill); stroke:var(--card); }
+.trailmap text { font-size:13px; font-weight:600; fill:var(--ink); }
+.stops { margin:0; padding:0; list-style:none; }
+.stops li { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:10px; align-items:center; min-height:38px; padding:4px 0; border-top:1px solid var(--line); }
+.stops li:first-child { border-top:0; }
+.stops i { width:22px; height:22px; border-radius:50%; border:2px solid var(--edge); display:grid; place-items:center; }
+.stops .ic { width:13px; height:13px; }
+.stops .got i { background:var(--good); border-color:var(--good); color:var(--on-good); }
+.stops .hint { margin:0; }
+.levels { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+.levels .ghost { flex-direction:column; gap:1px; min-height:58px; font-size:16px; }
+.levels small { font-size:13px; font-weight:500; color:var(--muted); }
+.levels .on { border:2px solid var(--accent2); }
+.race { display:grid; grid-template-columns:34px minmax(0,1fr) 48px; gap:3px 8px; align-items:center; margin-top:14px; font-size:14px; }
+.race > b { grid-column:1 / -1; font-size:15px; }
+.race > span { color:var(--muted); }
+.race .num { text-align:right; font-weight:700; color:var(--ink); }
+.race .bar { margin:0; }
+.skill { display:block; width:100%; padding:12px 0; border:0; border-top:1px solid var(--line); background:none; color:var(--ink); font-size:16px; text-align:left; }
+.skill:first-of-type { border-top:0; }
+.skill .hint { display:block; }
+.nodes { display:flex; justify-content:space-between; position:relative; margin:9px 0 6px; }
+.nodes::before { content:""; position:absolute; left:15px; right:15px; top:14px; height:3px; background:var(--line); }
+.nodes i { position:relative; width:31px; height:31px; border-radius:50%; border:2px solid var(--edge); background:var(--card); color:var(--muted); display:grid; place-items:center; font:700 14px/1 var(--font); }
+.nodes .got { background:var(--good); border-color:var(--good); color:var(--on-good); }
+.nodes .now { border-color:var(--xp-fill); background:var(--xp-soft); color:var(--xp); }
+.months { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px 8px; text-align:center; font-size:14px; }
+.months .medal { margin:0 auto 5px; }
+.months b, .months .hint { display:block; margin:0; }
+
 /* ---------- 6 Trackers and calendar ---------- */
 .trk { padding:12px 0; border-top:1px solid var(--line); }
 .trk:first-of-type { border-top:0; padding-top:2px; }

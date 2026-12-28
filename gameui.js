@@ -68,8 +68,8 @@ window.GameUI = (() => {
   }
   const isTitle = n => Game.TITLES.some(([L]) => L === n);
   const baseOf = b => Game.BASES.find(x => x.base === b);
-  const earnedText = a => SENTENCE[a.base] || `${plural(a.need, baseOf(a.base).unit)}. ${baseOf(a.base).what}`;
-  const trophyLi = a => `<li>${medal(a.base, a.tier)}<div><b>${esc(a.name)}, ${Game.TIER_NAMES[a.tier].toLowerCase()}</b><div class="hint">${esc(a.base === 'goalkg' ? SENTENCE.goalkg : plural(a.need, baseOf(a.base).unit))}</div></div></li>`;
+  const earnedText = a => a.text || SENTENCE[a.base] || `${plural(a.need, baseOf(a.base).unit)}. ${baseOf(a.base).what}`;
+  const trophyLi = a => a.extra ? `<li>${medal(a.base, a.tier)}<div><b>${esc(a.kind)}: ${esc(a.name)}</b><div class="hint">${esc(a.text)}</div></div></li>` : `<li>${medal(a.base, a.tier)}<div><b>${esc(a.name)}, ${Game.TIER_NAMES[a.tier].toLowerCase()}</b><div class="hint">${esc(a.base === 'goalkg' ? SENTENCE.goalkg : plural(a.need, baseOf(a.base).unit))}</div></div></li>`;
   const levelLi = st => `<li><span class="lvchip">${st.level.n}</span><div><b>Level ${st.level.n}${isTitle(st.level.n) ? `, ${st.level.title}` : ''}</b><div class="hint">${nextTitle(st.level.n) || 'The top title'}</div></div></li>`;
 
   function heroHtml(st, tag) {
@@ -132,15 +132,18 @@ window.GameUI = (() => {
       <div>${daily.map(q => questHtml(q)).join('')}</div>
       <div class="questbonus"><span>${all ? 'All three done' : 'Finish all three for a bonus'}</span><span class="xp">${all ? `${st.quests.bonus} earned` : `+${st.quests.bonus} XP`}</span></div>
       <details ${weeklyOpen ? 'open' : ''}><summary data-k="weekly">Weekly quests, ${weekly.filter(q => q.done).length} of ${weekly.length} done</summary>${weekly.map(q => questHtml(q, true)).join('')}</details></section>` : '';
-    paint(el, heroHtml(st, 'button') + note + quests + weekRecap(st));
-    $('.hero', el).onclick = () => show('trophies');
+    paint(el, heroHtml(st, 'button') + note + quests + JourneyUI.todayHtml(st) + weekRecap(st));
+    $$('[data-journey]', el).forEach(b => b.onclick = () => { tab = 'journey'; show('trophies'); });
+    $('.hero', el).onclick = () => { tab = 'trophies'; show('trophies'); };
     $$('[data-q]', el).forEach(b => b.onclick = () => GO[b.dataset.q]?.());
-    const d = $('details', el); if (d) d.ontoggle = () => { weeklyOpen = d.open; };
+    const d = $('details:not([data-keep])', el); if (d) d.ontoggle = () => { weeklyOpen = d.open; };
     const r = $('[data-k="recap-ok"]', el); if (r) r.onclick = () => { mem.recap = st.week.date; remember(); $('[data-recap]', el).remove(); };
   }
 
   // ----- Trophies
-  let filter = 'All';
+  let filter = 'All', tab = 'trophies', keepOpen = {};
+  const tabs = () => `<div class="segctl" role="group" aria-label="View" style="margin-bottom:12px">${[['trophies', 'Trophies'], ['journey', 'Journey']].map(([k, n]) => `<button type="button" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}" data-k="tab-${k}" data-tab="${k}">${n}</button>`).join('')}</div>`;
+  const bindTabs = el => $$('[data-tab]', el).forEach(b => b.onclick = () => { tab = b.dataset.tab; renderTrophies(state()); window.scrollTo(0, 0); });
   function progress(b, st) {
     if (b.base === 'goalkg') return b.next ? (st.hasGoalKg ? 'Not there yet' : 'Set a goal weight in Settings') : 'Reached';
     if (baseOf(b.base).hidden) return plural(b.value, b.unit); // more flares are never a goal
@@ -160,6 +163,11 @@ window.GameUI = (() => {
   function renderTrophies(st) {
     const el = $('#v-trophies'); if (!el) return;
     if (hidden()) { el.innerHTML = '<section class="card"><h2>Game elements are hidden</h2><div class="hint">Your points and trophies are still counted.</div><button type="button" class="primary" data-k="unhide">Show them</button></section>'; $('[data-k="unhide"]', el).onclick = () => setHidden(false); return; }
+    if (tab === 'journey') {
+      paint(el, tabs() + JourneyUI.html(st)); bindTabs(el); JourneyUI.bind(el, () => renderTrophies(state()));
+      $$('details[data-keep]', el).forEach(d => { d.open = !!keepOpen[d.dataset.keep]; d.ontoggle = () => { keepOpen[d.dataset.keep] = d.open; }; });
+      return;
+    }
     const shelf = Game.shelf(st).filter(b => !b.hidden), near = Game.closest(st), S = st.streaks, c = Game.counts(st);
     const cats = Game.CATS.map(cat => {
       const list = shelf.filter(b => b.cat === cat); if (!list.length || (filter !== 'All' && filter !== cat)) return '';
@@ -167,7 +175,7 @@ window.GameUI = (() => {
       return `<div class="cathead"><h2>${cat}</h2><span>${n} of ${of}</span></div><div class="trophygrid">${list.map(b => tile(b, st)).join('')}</div>`;
     }).join('');
     const scroll = $('.filters', el)?.scrollLeft || 0;
-    paint(el, `${heroHtml(st, 'div')}
+    paint(el, `${tabs()}${heroHtml(st, 'div')}
       ${near.length ? `<section class="card"><h2>Closest to unlocking</h2>${near.map(b => `<button type="button" class="near" data-k="n-${b.base}" data-b="${b.base}" style="width:100%;border-width:${b === near[0] ? 0 : '1px 0 0'};background:none;color:var(--ink);font-size:16px;text-align:left">${medal(b.base, b.next.tier, 'locked')}<span><b>${esc(b.name)}, ${Game.TIER_NAMES[b.next.tier].toLowerCase()}</b>${bar(b.pct)}</span><span class="num">${b.lift ? progress(b, st) : `${fmt(b.value)}/${fmt(b.next.need)}`}</span></button>`).join('')}</section>` : ''}
       <section class="card"><h2>Streaks</h2><div class="streaks">
         ${streakBox('flame', 'Logging', S.log.cur, 'days', `Best ${S.log.best}, ${plural(S.log.freezes, 'freezes')}`)}
@@ -175,7 +183,7 @@ window.GameUI = (() => {
         ${streakBox('burger', 'No junk food', S.junk.cur, 'days', trackerHint(S.junk))}${streakBox('glass', 'No alcohol', S.alcohol.cur, 'days', trackerHint(S.alcohol))}</div></section>
       <div class="cathead"><h2>All trophies</h2><span>${c.got} of ${c.total}</span></div>
       <div class="filters" role="group" aria-label="Show">${['All', ...Game.CATS].map(f => `<button type="button" class="filter ${f === filter ? 'on' : ''}" aria-pressed="${f === filter}" data-k="f-${f}" data-f="${f}">${f}</button>`).join('')}</div>${cats}`);
-    $('.filters', el).scrollLeft = scroll;
+    bindTabs(el); $('.filters', el).scrollLeft = scroll;
     $$('[data-f]', el).forEach(b => b.onclick = () => { filter = b.dataset.f; renderTrophies(state()); });
     $$('[data-b]', el).forEach(b => b.onclick = () => detail(b.dataset.b));
   }
@@ -189,9 +197,10 @@ window.GameUI = (() => {
   }
 
   // ----- What was already celebrated on this device
-  const unseen = st => st.achievements.filter(a => a.unlocked && !mem.seen[a.id]);
+  const earned = st => st.achievements.concat(st.journey.awards);
+  const unseen = st => earned(st).filter(a => a.unlocked && !mem.seen[a.id]);
   function markSeen(st) {
-    st.achievements.forEach(a => { if (a.unlocked) mem.seen[a.id] = 1; });
+    earned(st).forEach(a => { if (a.unlocked) mem.seen[a.id] = 1; });
     mem.lastLevel = Math.max(mem.lastLevel, st.level.n); mem.seeded = true; remember(); badge(st);
   }
   // New trophies from the last 7 days and a new level. Older ones (from sync or back-filling) are marked seen quietly.
@@ -206,11 +215,11 @@ window.GameUI = (() => {
     else nav.removeAttribute('aria-label');
   }
   function stage(st, top) {
-    return top ? `<div class="cheer-stage">${RAYS}${medal(top.base, top.tier)}</div><p class="cheer-kind">${Game.TIER_NAMES[top.tier]} trophy</p><h3 id="game-dlg">${esc(top.name)}</h3><p>${esc(earnedText(top))}</p>`
+    return top ? `<div class="cheer-stage">${RAYS}${medal(top.base, top.tier)}</div><p class="cheer-kind">${top.extra ? esc(top.kind) : `${Game.TIER_NAMES[top.tier]} trophy`}</p><h3 id="game-dlg">${esc(top.name)}</h3><p>${esc(earnedText(top))}</p>`
       : `<div class="cheer-stage" style="height:176px;${RINGVARS}">${RAYS}${levelRing(st.level)}</div><p class="cheer-kind">Level up</p><h3 id="game-dlg">Level ${st.level.n}</h3><p>${isTitle(st.level.n) ? st.level.title : nextTitle(st.level.n)}</p>`;
   }
   const moreList = (st, list, level) => { const more = list.slice(0, 4), left = list.length - more.length;
-    const li = (level ? levelLi(st) : '') + more.map(trophyLi).join('') + (left > 0 ? `<li style="grid-template-columns:1fr"><span class="hint">And ${left} more under Trophies</span></li>` : '');
+    const li = (level ? levelLi(st) : '') + more.map(trophyLi).join('') + (left > 0 ? `<li style="grid-template-columns:1fr"><span class="hint">And ${left} more under Trophies and Journey</span></li>` : '');
     return li ? `<ul class="cheer-more">${li}</ul>` : ''; };
   function celebrate(st, { list, level }) {
     const [top, ...rest] = list;
@@ -280,13 +289,14 @@ window.GameUI = (() => {
     const quests = d.lines.filter(l => l.rule.startsWith('quest')), lines = d.lines.filter(l => !l.rule.startsWith('quest'));
     const empty = day.recovered ? `${That} already counts as recovery.` : !day.trained ? 'Under 10 minutes and 3 sets, so it does not count as a movement day.' : `${isToday ? "Today's" : "That day's"} points were already in.`;
     const receipt = d.xp > 0 ? `<ul class="cheer-more">${lines.map(l => row(esc(l.label), `+${l.xp}`)).join('')}${quests.map(l => row(`<span style="display:flex;gap:8px;align-items:center">${ic('tick', 'sm')}${esc(l.label)}</span>`, `+${l.xp}`)).join('')}</ul>` : '';
-    const pct = st.level.into / st.level.need;
+    const pct = st.level.into / st.level.need, t0 = before.journey.trail, t1 = st.journey.trail, moved = Math.round((t1.total - t0.total) * 10) / 10;
+    const trail = moved > 0 ? `<p style="margin-top:12px">Trail: +${kgText(moved)} km. ${esc(JourneyUI.nextText(t1))}.</p>` : '';
     const lvl = `<div style="margin-top:14px;text-align:left"><div style="display:flex;justify-content:space-between;font-size:14px"><b>Level ${st.level.n}</b><span style="color:var(--hero-muted)">${fmt(st.level.need - st.level.into)} XP to level ${st.level.n + 1}</span></div>
       <div class="bar" style="margin-top:6px;background:var(--hero-track)"><div style="width:${Math.round(pct * 100)}%;background:var(--xp-fill)"></div></div></div>`;
     const ask = isToday && !w.backNext ? `<p style="margin-top:14px">Tomorrow: how was your back?${day.recovered ? '' : ' +5'}</p>` : '';
     const head = top || news.level ? stage(st, top) + `<p class="cheer-kind" style="margin-top:14px">${d.xp > 0 ? `This session: +${fmt(d.xp)} XP` : 'Session saved'}</p>`
       : `<p class="cheer-kind" style="margin-top:12px">${w.planSession ? `Session ${esc(w.planSession)} saved` : 'Workout saved'}</p><h3 id="game-dlg">${d.xp > 0 ? `+${fmt(d.xp)} XP` : 'Logged'}</h3>`;
-    open('cheer', `${head}<p>${d.xp > 0 ? sessionLine(w, st, before) : newBest(before, st) || empty}</p>${receipt}${top ? moreList(st, rest, news.level) : ''}${lvl}${ask}<button type="button" class="primary" data-close>Continue</button>`);
+    open('cheer', `${head}<p>${d.xp > 0 ? sessionLine(w, st, before) : newBest(before, st) || empty}</p>${receipt}${top ? moreList(st, rest, news.level) : ''}${trail}${lvl}${ask}<button type="button" class="primary" data-close>Continue</button>`);
   }
 
   // ----- Settings
@@ -313,5 +323,5 @@ window.GameUI = (() => {
     if (view === 'trophies') { renderTrophies(st); if (mem.seeded) markSeen(st); }
     firstRun(st); badge(st);
   }
-  return { state, invalidate, render, afterSave, afterWorkout, hidden, maybeCelebrate: () => afterSave({}) };
+  return { open, state, invalidate, render, afterSave, afterWorkout, hidden, maybeCelebrate: () => afterSave({}) };
 })();

@@ -14,7 +14,7 @@
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <title>Health Log</title>
-<link rel="stylesheet" href="app.css?v=20">
+<link rel="stylesheet" href="app.css?v=21">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -1153,7 +1153,7 @@ function render(){
   ];
   $('#stats').innerHTML = stats.map(([k,v])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   // list
-  const list = [...entries].reverse().filter(e=>!['food','tracker','goals'].includes(e.type)).slice(0,200);
+  const list = [...entries].reverse().filter(e=>!['food','tracker','goals','challenge'].includes(e.type)).slice(0,200);
   $('#list').innerHTML = list.length ? list.map(e => {
     let body;
     if (e.type==='daily') body = [
@@ -1227,7 +1227,7 @@ async function shareOrDownload(name, text, mime){
 }
 $('#exp-csv').onclick = () => {
   const cols = ['type','date','when',...DAILY_SEGS,'phq2Score','gad2Score','sleepHours','moodNote','skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
-    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','key','value','end','planPhase','goal','goalKg','weeklySessions','savedAt'];
+    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','key','value','end','planPhase','goal','goalKg','weeklySessions','month','level','savedAt'];
   const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
     if (c==='exercises') v = (v||[]).map(x=>`${x.name}: ${fmtSets(x)}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
@@ -1317,16 +1317,18 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 // Runs once every script has loaded.
 function boot(){ resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); openView('today'); window.Photo?.resume?.(); }
 </script>
-<script src="catalog.js?v=20"></script>
-<script src="commonfoods.js?v=20"></script>
-<script src="game.js?v=20"></script>
-<script src="food.js?v=20"></script>
-<script src="plan.js?v=20"></script>
-<script src="today.js?v=20"></script>
-<script src="calendar.js?v=20"></script>
-<script src="photo.js?v=20"></script>
-<script src="gameui.js?v=20"></script>
-<script src="sync.js?v=20"></script>
+<script src="catalog.js?v=21"></script>
+<script src="commonfoods.js?v=21"></script>
+<script src="journey.js?v=21"></script>
+<script src="game.js?v=21"></script>
+<script src="food.js?v=21"></script>
+<script src="plan.js?v=21"></script>
+<script src="today.js?v=21"></script>
+<script src="calendar.js?v=21"></script>
+<script src="photo.js?v=21"></script>
+<script src="journeyui.js?v=21"></script>
+<script src="gameui.js?v=21"></script>
+<script src="sync.js?v=21"></script>
 <script>boot();</script>
 </body>
 </html>
