@@ -11,7 +11,8 @@ window.GameUI = (() => {
   const remember = () => { try { localStorage.setItem(STORE, JSON.stringify(mem)); } catch { /* full storage: the shell already warns */ } };
   const hidden = () => !!settings.hideGame;
   const fmt = n => Math.round(n).toLocaleString('en-CA');
-  const plural = (n, unit) => `${fmt(n)}${unit ? ' ' + (n === 1 ? unit.replace(/s$/, '') : unit) : ''}`;
+  const kgText = n => String(Math.round(n * 10) / 10);
+  const plural = (n, unit) => unit === '%' ? `+${fmt(n)}%` : `${fmt(n)}${unit ? ' ' + (n === 1 ? unit.replace(/s$/, '') : unit) : ''}`;
   const shortDate = d => `${+d.slice(8)} ${new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'long' })}`;
   const RANK = { p: 3, g: 2, s: 1, b: 0 };
   const bar = p => `<div class="bar"><div style="width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%"></div></div>`;
@@ -143,6 +144,7 @@ window.GameUI = (() => {
   function progress(b, st) {
     if (b.base === 'goalkg') return b.next ? (st.hasGoalKg ? 'Not there yet' : 'Set a goal weight in Settings') : 'Reached';
     if (baseOf(b.base).hidden) return plural(b.value, b.unit); // more flares are never a goal
+    if (b.lift) { const l = st.lifts[b.base]; if (!l) return 'Log a set of 10 to start'; if (b.next) return `${kgText(l.best)} of ${kgText(l.targets[b.count])} kg`; }
     if (!b.next) return `${plural(b.value, b.unit)}, top tier`;
     if (b.needs === 'targets' && !st.hasTargets) return 'Needs your profile and targets';
     if (b.needs === 'weighins' && !b.value) return 'Needs 2 weigh-ins a week, two weeks running';
@@ -166,7 +168,7 @@ window.GameUI = (() => {
     }).join('');
     const scroll = $('.filters', el)?.scrollLeft || 0;
     paint(el, `${heroHtml(st, 'div')}
-      ${near.length ? `<section class="card"><h2>Closest to unlocking</h2>${near.map(b => `<button type="button" class="near" data-k="n-${b.base}" data-b="${b.base}" style="width:100%;border-width:${b === near[0] ? 0 : '1px 0 0'};background:none;color:var(--ink);font-size:16px;text-align:left">${medal(b.base, b.next.tier, 'locked')}<span><b>${esc(b.name)}, ${Game.TIER_NAMES[b.next.tier].toLowerCase()}</b>${bar(b.pct)}</span><span class="num">${fmt(b.value)}/${fmt(b.next.need)}</span></button>`).join('')}</section>` : ''}
+      ${near.length ? `<section class="card"><h2>Closest to unlocking</h2>${near.map(b => `<button type="button" class="near" data-k="n-${b.base}" data-b="${b.base}" style="width:100%;border-width:${b === near[0] ? 0 : '1px 0 0'};background:none;color:var(--ink);font-size:16px;text-align:left">${medal(b.base, b.next.tier, 'locked')}<span><b>${esc(b.name)}, ${Game.TIER_NAMES[b.next.tier].toLowerCase()}</b>${bar(b.pct)}</span><span class="num">${b.lift ? progress(b, st) : `${fmt(b.value)}/${fmt(b.next.need)}`}</span></button>`).join('')}</section>` : ''}
       <section class="card"><h2>Streaks</h2><div class="streaks">
         ${streakBox('flame', 'Logging', S.log.cur, 'days', `Best ${S.log.best}, ${plural(S.log.freezes, 'freezes')}`)}
         ${streakBox('train', 'Training', S.week.cur, 'weeks', `${st.week.status === 'protected' ? 'Protected this week' : `${st.week.done} of ${st.week.target} this week`}. Best ${S.week.best}${S.week.freezes ? `, ${plural(S.week.freezes, 'freezes')}` : ''}`)}
@@ -179,9 +181,10 @@ window.GameUI = (() => {
   }
   function detail(base) {
     const st = state(), b = Game.shelf(st).find(x => x.base === base), unit = b.unit;
-    const now = b.run ? `Now ${plural(b.tierList[0].cur, unit)}, best ${b.bestRun}.` : base === 'goalkg' ? (b.next ? progress(b, st) + '.' : '') : /^Needs/.test(progress(b, st)) ? progress(b, st) + '.' : `${plural(b.value, unit)} so far.`;
+    const l = b.lift ? st.lifts[base] : null;
+    const now = l ? `${esc(l.name)}: started at ${kgText(l.start)} kg, best ${kgText(l.best)} kg.` : b.lift ? 'Log a set of 10 or more to set your starting weight.' : b.max ? `Best so far: ${plural(b.value, unit)}.` : b.run ? `Now ${plural(b.tierList[0].cur, unit)}, best ${b.bestRun}.` : base === 'goalkg' ? (b.next ? progress(b, st) + '.' : '') : /^Needs/.test(progress(b, st)) ? progress(b, st) + '.' : `${plural(b.value, unit)} so far.`;
     open('', `<h3 id="game-dlg">${esc(b.name)}</h3><div>${esc(b.what)}</div><div class="hint">${now}</div>
-      <div class="tiers">${b.tierList.filter(t => !t.hidden).map(t => `<div class="t-${t.tier} ${t.unlocked ? '' : 'locked'}">${medal(base, t.tier, t.unlocked ? '' : 'locked')}<b>${Game.TIER_NAMES[t.tier]}</b>${base === 'goalkg' ? '' : plural(t.need, unit)}<div class="hint" style="margin:0">${t.unlocked ? shortDate(t.unlocked) : 'Locked'}</div></div>`).join('')}</div>
+      <div class="tiers">${b.tierList.filter(t => !t.hidden).map((t, i) => `<div class="t-${t.tier} ${t.unlocked ? '' : 'locked'}">${medal(base, t.tier, t.unlocked ? '' : 'locked')}<b>${Game.TIER_NAMES[t.tier]}</b>${base === 'goalkg' ? '' : l ? `${kgText(l.targets[i])} kg` : plural(t.need, unit)}<div class="hint" style="margin:0">${t.unlocked ? shortDate(t.unlocked) : 'Locked'}</div></div>`).join('')}</div>
       <button type="button" class="primary" data-close>Close</button>`);
   }
 
@@ -242,8 +245,18 @@ window.GameUI = (() => {
     const gain = before ? Game.diff(before, st).xp : 0; if (gain > 0) xpToast(gain);
   }
 
-  // One line about the session itself. Never load, effort or a personal best.
-  function sessionLine(w, st) {
+  // A new best in one of the progression trophies, compared with before this save.
+  function newBest(before, st) {
+    for (const b of Game.BASES.filter(x => x.lift)) { const a = before.lifts[b.base], l = st.lifts[b.base]; if (a && l && a.name === l.name && a.start === l.start && l.best > a.best) return `New best: ${esc(l.name)}, ${kgText(l.best)} kg`; }
+    for (const b of Game.BASES.filter(x => x.max && !x.lift)) {
+      const at = s => s.achievements.find(x => x.base === b.base).value, was = at(before), is = at(st);
+      if (was > 0 && is > was) return `New best: ${{ walklong: 'longest walk', elliplong: 'longest elliptical session', sideplank: 'side plank', plank: 'front plank' }[b.base]}, ${plural(is, b.unit)}`;
+    }
+    return '';
+  }
+  // One line about the session itself.
+  function sessionLine(w, st, before) {
+    const best = newBest(before, st); if (best) return best;
     const did = x => normEx(x).sets.some(t => t.reps || t.sec || t.m), key = x => String(x.name || '').trim().toLowerCase();
     const known = new Set(entries.filter(e => e.type === 'workout' && e.id !== w.id).flatMap(e => (e.exercises || []).map(key)));
     const fresh = known.size ? (w.exercises || []).find(x => x.name && did(x) && !known.has(key(x))) : null;
@@ -273,7 +286,7 @@ window.GameUI = (() => {
     const ask = isToday && !w.backNext ? `<p style="margin-top:14px">Tomorrow: how was your back?${day.recovered ? '' : ' +5'}</p>` : '';
     const head = top || news.level ? stage(st, top) + `<p class="cheer-kind" style="margin-top:14px">${d.xp > 0 ? `This session: +${fmt(d.xp)} XP` : 'Session saved'}</p>`
       : `<p class="cheer-kind" style="margin-top:12px">${w.planSession ? `Session ${esc(w.planSession)} saved` : 'Workout saved'}</p><h3 id="game-dlg">${d.xp > 0 ? `+${fmt(d.xp)} XP` : 'Logged'}</h3>`;
-    open('cheer', `${head}<p>${d.xp > 0 ? sessionLine(w, st) : empty}</p>${receipt}${top ? moreList(st, rest, news.level) : ''}${lvl}${ask}<button type="button" class="primary" data-close>Continue</button>`);
+    open('cheer', `${head}<p>${d.xp > 0 ? sessionLine(w, st, before) : newBest(before, st) || empty}</p>${receipt}${top ? moreList(st, rest, news.level) : ''}${lvl}${ask}<button type="button" class="primary" data-close>Continue</button>`);
   }
 
   // ----- Settings
@@ -288,7 +301,7 @@ window.GameUI = (() => {
           <li>A flare day with a check-in earns 85, the same as your best training day. Workouts done against a flare earn nothing extra.</li>
           <li>Five days a week count in full. Extra days earn up to 40, and so do up to two planned rest days.</li>
           <li>A freeze covers a day you did not log. You get one for every 7 days logged, and hold up to 3.</li>
-          <li>Eating more than your target or lifting heavier earns nothing more and costs nothing.</li></ul></details></section>`;
+          <li>Eating more than your target earns nothing more and costs nothing. Lifting heavier earns trophies, not points.</li></ul></details></section>`;
       $('#game-hide', el).onchange = ev => setHidden(ev.target.checked);
     }
     $('#game-hide', el).checked = hidden();
