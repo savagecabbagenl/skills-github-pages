@@ -34,10 +34,11 @@ const QC = [
 ];
 const filled = v => v !== '' && v != null;
 let qc = null; // {date, i, a: answers, open}
-const qcStart = (open = false) => ({ date: today(), i: 0, a: {}, open });
+const qcStart = (open = false) => ({ date: today(), i: 0, a: {}, open, at: Date.now() });
 function renderQuickCheckin(moveFocus) {
   const el = $('#today-checkin');
-  if (!qc || (qc.date !== today() && !Object.keys(qc.a).length)) qc = qcStart();
+  // Past midnight, keep a check-in only while it is still being filled in; otherwise start tonight's.
+  if (!qc || (qc.date !== today() && (!Object.keys(qc.a).length || Date.now() - qc.at > 3600e3))) qc = qcStart();
   // A redraw from sync must not wipe hours that are being typed.
   if (!moveFocus && el.contains(document.activeElement) && document.activeElement.matches('input')) return;
   const e = dailyFor(qc.date), val = f => qc.a[f] ?? (e && filled(e[f]) ? e[f] : '');
@@ -50,7 +51,7 @@ function renderQuickCheckin(moveFocus) {
   } else {
     const n = QC.length, last = qc.i >= n, s = QC[qc.i];
     const hd = entries.find(x => x.type === 'healthday' && x.date === qc.date && x.sleepH != null);
-    el.innerHTML = `<section class="card"><div class="cardhead"><h2>Quick check-in</h2><span class="hint">${last ? 'Ready to save' : `${qc.i + 1} of ${n}`}</span></div>
+    el.innerHTML = `<section class="card"><div class="cardhead"><h2>${qc.date === today() ? 'Quick check-in' : `Check-in for ${esc(niceDate(qc.date))}`}</h2><span class="hint">${last ? 'Ready to save' : `${qc.i + 1} of ${n}`}</span></div>
       <div class="steps" role="img" aria-label="${last ? 'All questions seen' : `Question ${qc.i + 1} of ${n}`}">${QC.map((_, i) => `<i class="${i < qc.i ? 'done' : i === qc.i ? 'now' : ''}"></i>`).join('')}</div>
       <div class="step on">${last
         ? `<p class="step-q" tabindex="-1">Your answers</p><div class="chips">${words || '<span class="hint">Nothing answered yet.</span>'}</div><button type="button" class="primary" data-k="save" ${Object.keys(qc.a).length ? '' : 'disabled'}>Save check-in</button>`
@@ -80,7 +81,7 @@ function renderQuickCheckin(moveFocus) {
   on('full', openFullCheckin); on('save', saveQuickCheckin);
   if (moveFocus) $('.step-q', el)?.focus({ preventScroll: true });
 }
-function qcGo(n) { qc.i = Math.max(0, Math.min(QC.length, qc.i + n)); renderQuickCheckin(true); }
+function qcGo(n) { qc.at = Date.now(); qc.i = Math.max(0, Math.min(QC.length, qc.i + n)); renderQuickCheckin(true); }
 // Carries answers already tapped into the full form.
 function openFullCheckin() {
   const { a, date } = qc;
@@ -116,7 +117,7 @@ function renderLoose() {
     const l = list[+d.dataset.i];
     $$('[data-v]', d).forEach((b, i) => {
       if (l.f === 'backNext') tintButton(b, i / 3);
-      b.onclick = () => { const before = gameBefore(); putEntry({ ...l.e, [l.f]: b.dataset.v }); savedToast('Saved'); gameAfter(before, l.f === 'recoveryDays' || b.dataset.v === 'Flare'); };
+      b.onclick = () => { const before = gameBefore(); putEntry({ ...l.e, [l.f]: b.dataset.v }); savedToast('Saved'); gameAfter(before, l.f === 'recoveryDays' || ['Worse', 'Flare'].includes(b.dataset.v)); };
     });
     const o = $('[data-k=other]', d); if (o) o.onclick = () => edit(l.e.id);
   });

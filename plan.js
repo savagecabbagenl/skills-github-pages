@@ -90,7 +90,7 @@ const FLARE = { key: 'F', title: 'Flare / tension-phase session', activity: 'Wal
   flare: true, strength: [] };
 
 // ----- state
-const phase = () => +(settings.planPhase || 1);
+const phase = () => [1, 2, 3].includes(+settings.planPhase) ? +settings.planPhase : 1;
 const flares = () => entries.filter(e => e.type === 'flare');
 const openFlare = () => flares().filter(e => !e.end).sort((a, b) => (a.when || a.date).localeCompare(b.when || b.date))[0] || null;
 const flareOn = () => !!openFlare();

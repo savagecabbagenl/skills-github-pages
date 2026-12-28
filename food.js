@@ -169,7 +169,7 @@ function renderFood() {
     ${macroRow('Fat', tot.f, t?.f, ' g')}
     ${macroRow('Fibre', tot.fib, t?.fib, ' g', false)}
     ${t ? '' : `<div class="hint" style="margin-top:8px">Fill in <a href="#" id="f-open-profile">your profile</a> in Settings to get recommended calories and macros.</div>`}
-    ${hd?.activeKcal != null ? `<div class="hint" style="margin-top:6px">Active burn: ${hd.activeKcal} kcal (Health)</div>` : ''}`;
+    ${hd?.activeKcal != null ? `<div class="hint" style="margin-top:6px">Active burn: ${esc(hd.activeKcal)} kcal (Health)</div>` : ''}`;
   const op = $('#f-open-profile'); if (op) op.onclick = ev => { ev.preventDefault(); if (show('settings')) $('#f-profile').open = true; };
   $('#f-explain').textContent = targets(today())?.why || '';
   renderWeight(); renderLib();

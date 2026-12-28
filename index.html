@@ -14,7 +14,7 @@
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <title>Health Log</title>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -876,8 +876,12 @@ let dailyDate = today();
 $('#d-date').addEventListener('focus', () => { dailyDate = $('#d-date').value; });
 $('#d-date').addEventListener('change', () => {
   const d = $('#d-date').value || today(), e = dailyFor(d);
-  if (!e || e.id===editingId) { dailyDate = d; return prefillSleep(); }
+  if (e?.id===editingId || (!e && !editingId)) { dailyDate = d; return prefillSleep(); }
   $('#d-date').value = dailyDate;
+  if (!e) { // a saved check-in is open: another date starts a new one and leaves the saved one where it is
+    if (formDirty('daily') && !confirm(`Start a new check-in for ${d}? Unsaved changes to ${dailyDate} will be dropped.`)) return;
+    editingId = null; dailyDate = d; return resetDaily(d);
+  }
   if (formDirty('daily') && !confirm(`There is already a check-in for ${d}. Open it and drop what you typed here?`)) return;
   markClean('daily'); dailyDate = d; edit(e.id);
 });
@@ -1029,7 +1033,8 @@ $('#save-workout').onclick = () => {
   if (!prev && e.planSession) e.planPhase = String(phase());
   if (!e.activity && !e.activityOther) return toast('Pick an activity');
   const before = gameBefore(); putEntry(e); editingId = null; resetWorkout(); window.scrollTo(0,0); savedToast('Workout saved');
-  if (prev || e.backDuring==='Tweaked it') gameAfter(before, e.backDuring==='Tweaked it');
+  const sore = e.backDuring==='Tweaked it' || ['Worse','Flare'].includes(e.backNext); // no celebration on a bad back
+  if (prev || sore) gameAfter(before, sore);
   else { try { window.GameUI?.afterWorkout?.(e.id, before); } catch (err) { console.error(err); } }
 };
 
@@ -1161,7 +1166,7 @@ function render(){
     else body = [ e.side, e.trigger==='Other'? e.triggerOther : e.trigger, e.severity!=='' && `${e.severity}/10`, e.sinceUp && `${e.sinceUp} after rising`,
       e.preTension && e.preTension!=='No' && `tension ${e.preTension.toLowerCase()}` ].filter(Boolean).join(' · ');
     const TAG = {episode:['ep','Spasm'], workout:['wo','Workout'], healthday:['hd','Health'], weight:['hd','Weight'], daily:['','Check-in'], flare:['fl','Flare']}[e.type] || ['', e.type];
-    return `<div class="entry"><span class="tag ${TAG[0]}">${TAG[1]}</span>
+    return `<div class="entry"><span class="tag ${TAG[0]}">${esc(TAG[1])}</span>
       <b>${esc(e.when ? e.when.replace('T',' ') : e.date)}</b><div>${esc(body)}</div>
       ${e.notes?`<div class="hint">${esc(e.notes)}</div>`:''}
       <div class="row">${FORM_VIEWS[e.type]?`<button type="button" class="ghost" data-edit="${esc(e.id)}">Edit</button>`:''}<button type="button" class="ghost danger" data-del="${esc(e.id)}">Delete</button></div></div>`;
@@ -1301,16 +1306,16 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 // Runs once every script has loaded.
 function boot(){ resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); openView('today'); window.Photo?.resume?.(); }
 </script>
-<script src="catalog.js"></script>
-<script src="commonfoods.js"></script>
-<script src="game.js"></script>
-<script src="food.js"></script>
-<script src="plan.js"></script>
-<script src="today.js"></script>
-<script src="calendar.js"></script>
-<script src="photo.js"></script>
-<script src="gameui.js"></script>
-<script src="sync.js"></script>
+<script src="catalog.js?v=19"></script>
+<script src="commonfoods.js?v=19"></script>
+<script src="game.js?v=19"></script>
+<script src="food.js?v=19"></script>
+<script src="plan.js?v=19"></script>
+<script src="today.js?v=19"></script>
+<script src="calendar.js?v=19"></script>
+<script src="photo.js?v=19"></script>
+<script src="gameui.js?v=19"></script>
+<script src="sync.js?v=19"></script>
 <script>boot();</script>
 </body>
 </html>

@@ -23,6 +23,6 @@ The page's Content-Security-Policy lists every host it may contact.
 
 ## Code
 
-Plain HTML, CSS and JavaScript, no build step. index.html holds the page and shared helpers, today.js the Today screen, app.css all styles. sw.js keeps the app working offline: when a file is added, add it to `SHELL` there and bump `CACHE`. Tests are in tests/ and run with Node's built-in test runner.
+Plain HTML, CSS and JavaScript, no build step. index.html holds the page and shared helpers, today.js the Today screen, app.css all styles. sw.js keeps the app working offline: when a file is added, add it to `SHELL` there. For every release, bump `CACHE` and the matching `?v=` numbers in sw.js and index.html, so a new page never loads old scripts. Tests are in tests/ and run with Node's built-in test runner.
 
 Food data: built-in Canadian Nutrient File 2015 (data/cnf.json, Health Canada; © His Majesty the King in Right of Canada, reproduced for non-commercial personal use; converted from the CNF CSV files to per-100 g values with household portions), a short list of common foods, USDA FoodData Central, and Open Food Facts (ODbL) for packaged products and barcodes.

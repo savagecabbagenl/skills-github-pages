@@ -265,7 +265,7 @@ window.GameUI = (() => {
     const d = Game.diff(before, st), news = takeNews(st), [top, ...rest] = news.list;
     const row = (a, b, cls = '') => `<li style="grid-template-columns:minmax(0,1fr) auto;min-height:44px;padding:6px 14px">${a}<b class="num ${cls}">${b}</b></li>`;
     const quests = d.lines.filter(l => l.rule.startsWith('quest')), lines = d.lines.filter(l => !l.rule.startsWith('quest'));
-    const empty = day.recovered ? `Logged. ${That} already counts as recovery.` : !day.trained ? 'Logged. Under 10 minutes and 3 sets, so it does not count as a movement day.' : `Logged. ${isToday ? "Today's" : "That day's"} points were already in.`;
+    const empty = day.recovered ? `${That} already counts as recovery.` : !day.trained ? 'Under 10 minutes and 3 sets, so it does not count as a movement day.' : `${isToday ? "Today's" : "That day's"} points were already in.`;
     const receipt = d.xp > 0 ? `<ul class="cheer-more">${lines.map(l => row(esc(l.label), `+${l.xp}`)).join('')}${quests.map(l => row(`<span style="display:flex;gap:8px;align-items:center">${ic('tick', 'sm')}${esc(l.label)}</span>`, `+${l.xp}`)).join('')}</ul>` : '';
     const pct = st.level.into / st.level.need;
     const lvl = `<div style="margin-top:14px;text-align:left"><div style="display:flex;justify-content:space-between;font-size:14px"><b>Level ${st.level.n}</b><span style="color:var(--hero-muted)">${fmt(st.level.need - st.level.into)} XP to level ${st.level.n + 1}</span></div>
