@@ -1,6 +1,6 @@
 // Offline cache for the app shell only. No health data passes through here; entries live in localStorage.
 const CACHE = 'healthlog-v21';
-const SHELL = ['./', 'index.html', 'app.css?v=21', 'catalog.js?v=21', 'commonfoods.js?v=21', 'journey.js?v=21', 'game.js?v=21', 'food.js?v=21', 'plan.js?v=21', 'today.js?v=21', 'calendar.js?v=21', 'photo.js?v=21', 'journeyui.js?v=21', 'gameui.js?v=21', 'sync.js?v=21', 'data/cnf.json', 'manifest.json', 'icon-lighthouse-180.png'];
+const SHELL = ['./', 'index.html', 'app.css?v=21', 'catalog.js?v=21', 'commonfoods.js?v=21', 'journey.js?v=21', 'game.js?v=21', 'food.js?v=21', 'plan.js?v=21', 'today.js?v=21', 'calendar.js?v=21', 'photo.js?v=21', 'journeyui.js?v=21', 'gameui.js?v=21', 'sync.js?v=21', 'data/cnf.json', 'manifest.json', 'icon-ring-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 // Network first, checking with the server each time, so a new page never runs with old scripts. Falls back to the cache when offline.
