@@ -111,7 +111,7 @@
       const b = el.querySelector('[data-k=yesterday]'); if (b) b.onclick = () => openDay(y);
     });
   }
-  const logStart = () => entries.reduce((m, e) => e.type !== 'tracker' && e.type !== 'goals' && e.date && (!m || e.date < m) ? e.date : m, '');
+  const logStart = () => entries.reduce((m, e) => e.type !== 'tracker' && e.type !== 'goals' && e.type !== 'challenge' && e.date && (!m || e.date < m) ? e.date : m, '');
 
   // ----- Month
   function render() {

@@ -331,9 +331,9 @@ test('the third daily quest rotates and does not stick to a weekday', () => {
 });
 
 // ---------- Trophies ----------
-test('38 bases, 141 tiers, plus the goal weight one', () => {
-  const s = run([], M); assert.equal(G.BASES.length, 39); assert.equal(s.achievements.length, 142); assert.equal(new Set(s.achievements.map(a => a.id)).size, 142);
-  assert.deepEqual(G.counts(s), { got: 0, total: 138 });
+test('49 bases, 185 tiers, plus the goal weight one', () => {
+  const s = run([], M); assert.equal(G.BASES.length, 50); assert.equal(s.achievements.length, 186); assert.equal(new Set(s.achievements.map(a => a.id)).size, 186);
+  assert.deepEqual(G.counts(s), { got: 0, total: 182 });
 });
 
 test('unlock dates are the first day the threshold is reached', () => {
@@ -370,4 +370,39 @@ test('5,000 entries in under 100 ms', () => {
   log = log.slice(0, 5000); run(log, '2027-06-01');
   const times = Array.from({ length: 7 }, () => { const t = performance.now(); run(log, '2027-06-01'); return performance.now() - t; }).sort((a, b) => a - b);
   assert.ok(times[3] < 100, `median ${times[3].toFixed(1)} ms`);
+});
+
+// ----- Progression trophies
+const wt = (name, ...sets) => ({ name, kind: 'wt', perSide: false, sets: sets.map(([reps, kg]) => ({ reps: String(reps), kg: String(kg) })) });
+const val = (s, b) => s.achievements.find(a => a.base === b).value;
+const got = (s, b) => s.achievements.filter(a => a.base === b && a.unlocked).map(a => a.tier).join('');
+test('lifts are measured from the first logged weight, in sets of 10 or more', () => {
+  const at = (d, ...sets) => wo(day(M, d), { exercises: [wt('Lat pulldown', ...sets)] });
+  const log = [at(0, [10, 40]), at(2, [9, 80]), at(4, [10, 42.5])];
+  let s = run(log, END); assert.equal(val(s, 'latpull'), 6.25); assert.equal(got(s, 'latpull'), '');
+  assert.deepEqual(s.lifts.latpull, { name: 'Lat pulldown', start: 40, best: 42.5, targets: [44, 50, 60, 70] });
+  s = run([...log, at(7, [10, 44])], END); assert.equal(got(s, 'latpull'), 'b'); assert.equal(s.achievements.find(a => a.id === 'latpull-b').unlocked, day(M, 7));
+  assert.equal(got(run([...log, at(7, [10, 70])], END), 'latpull'), 'bsgp');
+});
+test('each exercise name has its own starting weight', () => {
+  const s = run([wo(M, { exercises: [wt('Dumbbell shoulder press (seated, back supported)', [10, 10])] }), wo(day(M, 2), { exercises: [wt('Shoulder press (machine)', [10, 40])] })], END);
+  assert.equal(val(s, 'shoulder'), 0);
+});
+test('names are matched to the right trophy, old set format included', () => {
+  for (const [name, b] of [['lat pull down', 'latpull'], ['Lat pull-down', 'latpull'], ['Machine bench', 'chest'], ['Dumbbell bench press', 'chest'], ['Machine knee extension', 'kneeext'], ['Leg extension (short range)', 'kneeext'], ['Seated cable row', 'row'], ['Shoulder press', 'shoulder']]) {
+    const s = run([wo(M, { exercises: [{ name, sets: '3', reps: '10', kg: '20' }] }), wo(day(M, 2), { exercises: [wt(name, [10, 25])] })], END); assert.equal(val(s, b), 25, name);
+  }
+  const s = run([wo(M, { exercises: [wt('Terminal knee extension (band)', [10, 5]), wt('Hip thrust (bench)', [10, 5])] })], END); assert.deepEqual(s.lifts, {});
+});
+test('longest hold and longest session, side plank apart from front plank', () => {
+  const h = (name, sec) => ({ name, kind: 'hold', perSide: false, sets: [{ reps: '5', sec: '10' }, { reps: '1', sec }] });
+  const s = run([wo(M, { minutes: '40', exercises: [h('Side bridge (from knees)', '30'), h('Front plank', '45')] }), wo(day(M, 1), { activity: 'Treadmill (incline)', minutes: '60' }), wo(day(M, 2), { activity: '', activityOther: 'Walking', minutes: '20' })], END);
+  assert.equal(got(s, 'sideplank'), 'bs'); assert.equal(got(s, 'plank'), 'bs'); assert.equal(got(s, 'elliplong'), 'bs'); assert.equal(got(s, 'walklong'), 'bsg'); assert.equal(val(s, 'walk'), 80); assert.equal(val(s, 'ellip'), 40);
+});
+test('pushing through a flare earns no progression, and heavier weights earn no XP', () => {
+  const a = wo(M, { exercises: [wt('Lat pulldown', [10, 40])] }), b = kg => wo(day(M, 3), { when: day(M, 3) + 'T17:00', exercises: [wt('Lat pulldown', [10, kg])] });
+  assert.equal(val(run([a, b(60), ep(day(M, 2))], END), 'latpull'), 0);
+  assert.equal(val(run([a, { ...b(60), activity: 'Physio exercises' }, flare(day(M, 2), day(M, 4))], END), 'latpull'), 0);
+  assert.equal(val(run([wo(day(M, 3), { activity: 'Walk', minutes: '90' }), flare(day(M, 2), day(M, 4))], END), 'walklong'), 0);
+  assert.equal(run([a, b(40)], END).xp, run([a, b(80)], END).xp);
 });

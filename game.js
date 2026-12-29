@@ -9,6 +9,7 @@
 // - Adding a workout never lowers the total.
 (function (root) {
   'use strict';
+  const Journey = typeof module !== 'undefined' && module.exports ? require('./journey.js') : root.Journey;
 
   const QUESTS_FROM = '2026-12-28'; // Monday of release week. Quests are never retroactive.
   const FULL = 85, CAPPED = 40, FULL_DAYS = 5, REST_MAX = 2;
@@ -19,9 +20,12 @@
     [25, 'Neutral Spine'], [30, 'Hard to Tip'], [35, 'Seasoned'], [40, 'Ironclad'], [50, 'Legend']];
   const TIERS = ['b', 's', 'g', 'p'];
   const TIER_NAMES = { b: 'Bronze', s: 'Silver', g: 'Gold', p: 'Platinum' };
-  const CATS = ['Logging', 'Joints', 'Workouts', 'Recovery', 'Meals', 'Weight', 'Mood', 'Trackers', 'Quests'];
+  const CATS = ['Logging', 'Joints', 'Workouts', 'Strength', 'Recovery', 'Meals', 'Weight', 'Mood', 'Trackers', 'Quests'];
 
-  // base, name, category, thresholds, unit, what it takes, options {hidden, run, needs}
+  // Lifts are measured against your own first logged weight, so any machine works and nobody has to know a "good" number.
+  const LIFT_TIERS = [10, 25, 50, 75], LIFT_REPS = 10;
+  const LIFT_WHAT = `weight gained since you first logged it. Only sets of ${LIFT_REPS} reps or more count, so there is no reason to max out.`;
+  // base, name, category, thresholds, unit, what it takes, options {hidden, run, max, lift, needs}
   const BASES = [
     ['logdays', 'On the Record', 'Logging', [3, 30, 100, 365], 'days', 'Days with anything logged.'],
     ['logstreak', 'Unbroken', 'Logging', [7, 21, 60, 180], 'days', 'Longest logging streak. Freezes and flares hold it.', { run: 1 }],
@@ -37,6 +41,17 @@
     ['big3', "McGill's Student", 'Workouts', [8, 35, 120, 300], 'days', 'Days with curl-up, side bridge and bird dog all done.'],
     ['cardio', 'Uphill Hours', 'Workouts', [300, 1500, 5000, 12000], 'min', 'Cardio minutes, up to 60 a day.'],
     ['carry', 'Pack Mule', 'Workouts', [500, 2500, 10000, 25000], 'm', 'Metres carried, up to 400 a day. Weight does not matter.'],
+    ['walk', 'Long Haul', 'Workouts', [200, 1000, 3000, 8000], 'min', 'Total minutes walking or hiking, treadmill included, up to 90 a day.'],
+    ['walklong', 'Going the Distance', 'Workouts', [30, 45, 60, 90], 'min', 'Longest single walk. Flare days do not count.', { max: 1 }],
+    ['ellip', 'Smooth Operator', 'Workouts', [150, 750, 2000, 5000], 'min', 'Total minutes on the elliptical, up to 90 a day.'],
+    ['elliplong', 'In the Groove', 'Workouts', [25, 35, 45, 60], 'min', 'Longest single elliptical session. Flare days do not count.', { max: 1 }],
+    ['shoulder', 'Overhead Bin', 'Strength', LIFT_TIERS, '%', 'Shoulder press: ' + LIFT_WHAT, { lift: 1 }],
+    ['latpull', 'Pull Rank', 'Strength', LIFT_TIERS, '%', 'Lat pulldown: ' + LIFT_WHAT, { lift: 1 }],
+    ['chest', 'Bench Strength', 'Strength', LIFT_TIERS, '%', 'Bench or chest press: ' + LIFT_WHAT, { lift: 1 }],
+    ['kneeext', 'Quad Damage', 'Strength', LIFT_TIERS, '%', 'Knee extension: ' + LIFT_WHAT, { lift: 1 }],
+    ['row', 'Row Model', 'Strength', LIFT_TIERS, '%', 'Cable row: ' + LIFT_WHAT, { lift: 1 }],
+    ['sideplank', 'Edge Case', 'Strength', [15, 30, 45, 60], 'sec', 'Longest single side plank or side bridge hold. Stop when your hips drop.', { max: 1 }],
+    ['plank', 'Plank You Very Much', 'Strength', [20, 45, 60, 90], 'sec', 'Longest single front plank hold. Stop before your back sags.', { max: 1 }],
     ['stretch', 'Limber', 'Workouts', [5, 25, 75, 200], 'days', 'Days with three or more stretches, or a stretch session.'],
     ['nextam', 'Morning After', 'Recovery', [5, 25, 75, 200], 'workouts', 'Workouts with "back next morning" filled in. Any answer counts.'],
     ['recover', 'Smart Rest', 'Recovery', [1, 7], 'days', 'Recovery days taken during a flare.', { hidden: 1 }],
@@ -62,7 +77,7 @@
     ['questday', 'Hat Trick', 'Quests', [3, 15, 50, 150], 'days', 'Days with all three daily quests done.'],
     ['questweek', 'Full Marks', 'Quests', [2, 6, 16, 36], 'weeks', 'Weeks with all three weekly quests done.'],
     ['goalkg', 'Where I Wanted to Be', 'Weight', [1], '', 'Reach your goal weight steadily, at least four weeks after setting it.', { tiers: ['g'], needs: 'goalKg' }],
-  ].map(([base, name, cat, need, unit, what, o = {}]) => ({ base, name, cat, need, unit, what, tiers: o.tiers || TIERS.slice(0, need.length), hidden: !!o.hidden, run: !!o.run, needs: o.needs || '' }));
+  ].map(([base, name, cat, need, unit, what, o = {}]) => ({ base, name, cat, need, unit, what, tiers: o.tiers || TIERS.slice(0, need.length), hidden: !!o.hidden, run: !!o.run, max: !!(o.max || o.lift), lift: !!o.lift, needs: o.needs || '' }));
 
   // ----- Dates as whole day numbers since 1970-01-01. No Date objects in local time, so daylight saving cannot shift anything.
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -100,21 +115,36 @@
   }
   const big3Of = name => /^mcgill curl-up/.test(name) ? 'curl' : /^side (bridge|plank)/.test(name) ? 'side' : /^bird dog/.test(name) ? 'bird' : '';
   const CARDIO_RE = /^(treadmill|elliptical|walk|hik|swim|bik|cycl)/i;
+  const WALK_RE = /^(treadmill|walk|hik|indoor walk|outdoor walk)/i, ELLIP_RE = /^elliptical/i;
+  const liftOf = name => /shoulder press|overhead press|military press/.test(name) ? 'shoulder' : /\blat[\s-]*pull[\s-]*down/.test(name) ? 'latpull'
+    : /(chest|bench)[\s-]*press|machine bench|bench \(?machine/.test(name) ? 'chest' : /(knee|leg) extension/.test(name) && !/terminal|band/.test(name) ? 'kneeext'
+    : /cable row|seated row/.test(name) ? 'row' : '';
+  const plankOf = name => /^side (bridge|plank)/.test(name) ? 'sideplank' : /\bplank\b/.test(name) && !/walkout/.test(name) ? 'plank' : '';
+  // Heaviest weight moved for enough reps, or the longest hold.
+  function bestSet(x, hold, reps = LIFT_REPS) {
+    const list = Array.isArray(x.sets) ? x.sets : [x];
+    return list.reduce((b, t) => Math.max(b, !t ? 0 : hold ? num(t.sec) : num(t.reps) >= reps ? num(t.kg) : 0), 0);
+  }
   const RECOVERY_ACT = ['Walk', 'Physio exercises'];
   const STRETCH_ACT = 'Stretching / mobility';
 
   function readWorkout(e, stretchSet) {
     const act = e.activity || '', other = e.activityOther || '', ps = e.planSession || '';
-    let sets = 0, metres = 0; const b3 = {}, st = new Set();
+    let sets = 0, metres = 0, feet = false, weights = false; const b3 = {}, st = new Set(), lifts = [], holds = {};
     for (const x of e.exercises || []) {
       if (!x) continue; const n = doneSets(x); if (!n) continue; sets += n;
       const name = String(x.name || '').trim().toLowerCase(), b = big3Of(name);
       if (b) b3[b] = true;
+      if (b === 'side' && /feet/.test(name)) feet = true;
+      if (x.kind === 'carry' || (x.kind !== 'hold' && bestSet(x, false, 1) > 0)) weights = true;
+      const lift = liftOf(name), pl = plankOf(name);
+      if (lift && x.kind !== 'hold' && x.kind !== 'carry') { const kg = bestSet(x); if (kg > 0) lifts.push({ lift, name, label: String(x.name).trim(), kg }); }
+      if (pl && x.kind === 'hold') holds[pl] = Math.max(holds[pl] || 0, bestSet(x, true));
       if (stretchSet.has(name)) st.add(name);
       if (x.kind === 'carry' && Array.isArray(x.sets)) metres += x.sets.reduce((s, t) => s + Math.max(0, num(t && t.m)), 0) * (x.perSide ? 2 : 1);
     }
     const min = num(e.minutes);
-    return { e, ps, sets, metres, b3, min, moves: min >= 10 || sets >= 3,
+    return { e, ps, sets, metres, b3, min, lifts, holds, feet, weights, foot: WALK_RE.test(act || other) || ELLIP_RE.test(act || other), walk: WALK_RE.test(act || other) ? min : 0, ellip: ELLIP_RE.test(act || other) ? min : 0, moves: min >= 10 || sets >= 3,
       recovery: ps === 'F' || (ps !== 'S' && (act === STRETCH_ACT || RECOVERY_ACT.includes(act) || (!act && /^walk/i.test(other)))),
       stretch: st.size >= 3 || ((ps === 'S' || act === STRETCH_ACT) && (min > 0 || sets > 0)),
       cardio: CARDIO_RE.test(act || other) ? min : 0, blocked: false };
@@ -172,7 +202,7 @@
   }
 
   function emptyDay(n) {
-    return { n, date: iso(n), daily: null, weight: null, hd: null, workouts: [], episodes: [], meals: new Set(), kcal: 0, p: 0, fib: 0, est: false, foodN: 0,
+    return { n, date: iso(n), daily: null, weight: null, hd: null, workouts: [], episodes: [], meals: new Set(), kcal: 0, p: 0, fib: 0, est: false, foodN: 0, foods: new Set(), push: [],
       trk: { junk: null, alcohol: null, move: null }, flare: false, flareNo: 0 };
   }
 
@@ -182,7 +212,7 @@
     const stretchSet = new Set([...stretchNames].map(s => String(s).trim().toLowerCase()));
 
     // ----- 1. Sort entries into days
-    const byDay = new Map(), goals = new Map(), flares = [], foodFirst = new Map();
+    const byDay = new Map(), goals = new Map(), picks = new Map(), flares = [], foodFirst = new Map();
     let firstReal = Infinity, first = Infinity;
     const at = n => { let d = byDay.get(n); if (!d) byDay.set(n, d = emptyDay(n)); return d; };
     const seenIds = new Map();
@@ -190,6 +220,7 @@
     for (const e of seenIds.values()) {
       const n = dayNum(e.date); if (isNaN(n) || n > T || n < EPOCH_MIN) continue;
       if (e.type === 'goals') { goals.set(n, keep(goals.get(n), e)); continue; }
+      if (e.type === 'challenge') { if (/^\d{4}-(0[1-9]|1[0-2])$/.test(e.month) && e.id === 'chal:' + e.month && [0, 1, 2].includes(e.level)) picks.set(e.month, e.level); continue; }
       const d = at(n);
       if (e.type !== 'tracker') firstReal = Math.min(firstReal, n);
       first = Math.min(first, n);
@@ -202,6 +233,7 @@
         case 'tracker': if (e.key in d.trk) d.trk[e.key] = keep(d.trk[e.key], e); break;
         case 'flare': { const end = filled(e.end) ? Math.min(dayNum(e.end), T) : T; if (end >= n) flares.push({ from: n, to: end, at: minutes(e, 0), closed: filled(e.end) && dayNum(e.end) <= T }); break; }
         case 'food':
+          if (e.foodId && !String(e.foodId).startsWith('est:')) d.foods.add(e.foodId);
           d.foodN++; if (MAIN.includes(e.meal)) d.meals.add(e.meal);
           d.kcal += num(e.kcal); d.p += num(e.p); d.fib += num(e.fib); if (e.est) d.est = true;
           if (e.foodId && !String(e.foodId).startsWith('est:')) foodFirst.set(e.foodId, Math.min(foodFirst.get(e.foodId) ?? Infinity, n));
@@ -259,6 +291,7 @@
     // ----- 4. Weeks
     const weeks = [], hits = {}, runs = {}; // hits: base -> [n, amount][]; runs: base -> [n, value][]
     const hit = (b, n, v = 1) => { if (v) (hits[b] = hits[b] || []).push([n, v]); };
+    const lifts = new Map(); // exercise name -> starting and best weight
     const reach = (b, n, v) => (runs[b] = runs[b] || []).push([n, v]);
     const add = (d, rule, label, xp) => d.xp.push({ rule, label, xp });
     const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
@@ -342,6 +375,20 @@
       if (d.stretch) hit('stretch', d.n);
       hit('cardio', d.n, Math.min(60, d.free.reduce((s, w) => s + w.cardio, 0)));
       hit('carry', d.n, Math.min(400, Math.round(d.free.reduce((s, w) => s + w.metres, 0))));
+      hit('walk', d.n, Math.min(90, d.free.reduce((s, w) => s + w.walk, 0)));
+      hit('ellip', d.n, Math.min(90, d.free.reduce((s, w) => s + w.ellip, 0)));
+      // Personal bests. Nothing done as recovery in a flare counts, so a flare is never a reason to push.
+      const push = d.push = d.free.filter(w => !(d.flare && w.recovery));
+      for (const w of push) {
+        reach('walklong', d.n, w.walk); reach('elliplong', d.n, w.ellip);
+        for (const k in w.holds) reach(k, d.n, w.holds[k]);
+      }
+      const bestToday = new Map(); // best per exercise name today; the first day sets the starting weight
+      for (const l of push.flatMap(w => w.lifts)) if (l.kg > (bestToday.get(l.name)?.kg || 0)) bestToday.set(l.name, l);
+      for (const [name, l] of bestToday) {
+        const o = lifts.get(name); if (!o) { lifts.set(name, { lift: l.lift, name: l.label, start: l.kg, best: l.kg, n: d.n }); continue; }
+        if (l.kg > o.best) { o.best = l.kg; o.n = d.n; reach(l.lift, d.n, Math.round((l.kg / o.start - 1) * 1e8) / 1e6); }
+      }
       hit('nextam', d.n, d.nextam);
       if (d.recovered) hit('recover', d.n);
       if (d.restPaid) hit('rest', d.n);
@@ -461,11 +508,13 @@
     const achievements = [];
     for (const B of BASES) {
       const at = B.need.map(() => null); let value = 0;
-      const list = B.run ? runs[B.base] || [] : (hits[B.base] || []).sort((a, b) => a[0] - b[0]);
-      for (const [n, v] of list) { value = B.run ? Math.max(value, v) : value + v; for (let i = 0; i < at.length; i++) if (at[i] == null && value >= B.need[i]) at[i] = n; }
+      const list = B.run || B.max ? runs[B.base] || [] : (hits[B.base] || []).sort((a, b) => a[0] - b[0]);
+      for (const [n, v] of list) { value = B.run || B.max ? Math.max(value, v) : value + v; for (let i = 0; i < at.length; i++) if (at[i] == null && value >= B.need[i]) at[i] = n; }
       B.need.forEach((need, i) => achievements.push({ id: B.base === 'goalkg' ? 'goalkg' : `${B.base}-${B.tiers[i]}`, base: B.base, name: B.name, cat: B.cat, tier: B.tiers[i],
         need, value, cur: B.run ? now[B.base] : value, unlocked: at[i] == null ? null : iso(at[i]), hidden: B.hidden && at[i] == null }));
     }
+
+    const journey = Journey.compute({ days, T, iso, dayNum, runs, picks, firstReal, hasTargets: !!(targetsFor && targetsFor(today)) });
 
     // ----- 10. Totals
     let xp = 0; const xpByDay = {};
@@ -475,7 +524,10 @@
     const get = s => { const n = dayNum(s); return n >= d0 && n <= T ? day(n) : null; };
     const goalNow = goalsOn(T);
     return {
-      today, xp, level: levelFor(xp), xpByDay, streaks, week: weekOut(curWeek), quests, achievements, blocked: blockedIds, weightNote,
+      lifts: BASES.filter(B => B.lift).reduce((o, B) => { // the variant that is furthest along speaks for the lift
+        const l = [...lifts.values()].filter(x => x.lift === B.base).sort((a, b) => b.best / b.start - a.best / a.start || b.n - a.n || (a.name < b.name ? -1 : 1))[0];
+        if (l) o[B.base] = { name: l.name, start: l.start, best: l.best, targets: B.need.map(p => Math.ceil(l.start * (1 + p / 100) * 2 - 1e-9) / 2) }; return o; }, {}),
+      today, xp, level: levelFor(xp), xpByDay, streaks, week: weekOut(curWeek), quests, achievements, journey, blocked: blockedIds, weightNote,
       first: first === Infinity || !byDay.size ? null : iso(first),
       hasTargets: !!(targetsFor && targetsFor(today)), hasGoalKg: !!goalKgOf(goalNow),
       weekState: s => { const n = dayNum(s); return isNaN(n) ? null : weekOut(weeks[(monday(n) - d0) / 7]) || null; },

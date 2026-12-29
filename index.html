@@ -11,10 +11,10 @@
 <!-- Every host the app may contact: Dropbox sync, food search, and photo estimates with your own key. -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com https://api.nal.usda.gov https://world.openfoodfacts.org https://search.openfoodfacts.org https://api.anthropic.com">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.png">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon-ring-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-ring-180.png">
 <title>Health Log</title>
-<link rel="stylesheet" href="app.css?v=19">
+<link rel="stylesheet" href="app.css?v=21">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -57,6 +57,17 @@
 <symbol id="g-big3" viewBox="0 0 24 24"><path d="M9 6.5a3 3 0 1 0 6 0 3 3 0 0 0-6 0M3 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0M15 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></symbol>
 <symbol id="g-cardio" viewBox="0 0 24 24"><path d="M2 19l7-12 4 7 2-3 7 8z"/></symbol>
 <symbol id="g-carry" viewBox="0 0 24 24"><path d="M8.5 9.5a4.5 4.5 0 1 1 7 0M8.5 9.5h7a6 6 0 0 1 .5 11H8a6 6 0 0 1 .5-11"/></symbol>
+<symbol id="g-walk" viewBox="0 0 24 24"><path d="M11 4.5a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 0 0-3.6 0M8 21l3-6-1-5 3-1.5 2 3.5 3 1M10 10l-3 2v3M12 14l3 3v4"/></symbol>
+<symbol id="g-walklong" viewBox="0 0 24 24"><path d="M3 20h18M5 20c0-6 6-4 7-8s4-4 7-4M19 3v5M19 3l-4 1.5 4 1.5"/></symbol>
+<symbol id="g-ellip" viewBox="0 0 24 24"><path d="M4 17a8 4 0 1 0 16 0 8 4 0 0 0-16 0M8 17V5M16 17V5M6 5h4M14 5h4"/></symbol>
+<symbol id="g-elliplong" viewBox="0 0 24 24"><path d="M4 13a8 8 0 1 0 16 0 8 8 0 0 0-16 0M12 9v4l3 2M10 2h4"/></symbol>
+<symbol id="g-shoulder" viewBox="0 0 24 24"><path d="M3 5h18M5 3v4M19 3v4M8 5v6l4 2 4-2V5M12 13v8"/></symbol>
+<symbol id="g-latpull" viewBox="0 0 24 24"><path d="M3 9l3-4h12l3 4M12 5V2M12 11v9M8 16l4 4 4-4"/></symbol>
+<symbol id="g-chest" viewBox="0 0 24 24"><path d="M3 18h13M6 18v3M14 18v3M4 14h9M18 5v10M21 7v6M15 10h3M8 14V9h7"/></symbol>
+<symbol id="g-kneeext" viewBox="0 0 24 24"><path d="M5 4v9h7M12 13l8-4M18 6l3 6M5 13v7M12 13v7"/></symbol>
+<symbol id="g-row" viewBox="0 0 24 24"><path d="M3 12h11M7 8l-4 4 4 4M14 8v8M18 5v14M21 8v8"/></symbol>
+<symbol id="g-sideplank" viewBox="0 0 24 24"><path d="M3 19h18M4 16l15-8M8 14v5M18.5 5a1.8 1.8 0 1 0 0 .1"/></symbol>
+<symbol id="g-plank" viewBox="0 0 24 24"><path d="M3 19h18M4 15l14-3M16 12.5V19h3M5 15v4M19.5 9.5a1.8 1.8 0 1 0 0 .1"/></symbol>
 <symbol id="g-stretch" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol>
 <symbol id="g-nextam" viewBox="0 0 24 24"><path d="M2.5 19h19M6 19a6 6 0 0 1 12 0M12 4v4M4 10l2.5 2M20 10l-2.5 2"/></symbol>
 <symbol id="g-recover" viewBox="0 0 24 24"><path d="M3 19V6M3 15h18v4M21 15v-2a3 3 0 0 0-3-3H9v5"/></symbol>
@@ -1142,7 +1153,7 @@ function render(){
   ];
   $('#stats').innerHTML = stats.map(([k,v])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   // list
-  const list = [...entries].reverse().filter(e=>!['food','tracker','goals'].includes(e.type)).slice(0,200);
+  const list = [...entries].reverse().filter(e=>!['food','tracker','goals','challenge'].includes(e.type)).slice(0,200);
   $('#list').innerHTML = list.length ? list.map(e => {
     let body;
     if (e.type==='daily') body = [
@@ -1216,7 +1227,7 @@ async function shareOrDownload(name, text, mime){
 }
 $('#exp-csv').onclick = () => {
   const cols = ['type','date','when',...DAILY_SEGS,'phq2Score','gad2Score','sleepHours','moodNote','skinSites','painSites','apap','apronHours','fingertipFloorCm',...EP_SEGS,'triggerOther','recoveryDays',...WO_SEGS,'activityOther','minutes','km','kcal','exercises','source',
-    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','key','value','end','planPhase','goal','goalKg','weeklySessions','savedAt'];
+    'steps','activeKcal','exerciseMin','restingHR','hrv','sleepH','weightKg','kg','meal','name','brand','amountText','grams','kcal','p','c','f','fib','notes','key','value','end','planPhase','goal','goalKg','weeklySessions','month','level','savedAt'];
   const cell = (v, c) => { if (c==='skinSites'||c==='painSites') v = sitesText(v, c==='skinSites');
     if (c==='exercises') v = (v||[]).map(x=>`${x.name}: ${fmtSets(x)}`); v = Array.isArray(v)? v.join('; ') : (v??''); v=String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
   const csv = [cols.join(','), ...entries.map(e=>cols.map(c=>cell(e[c],c)).join(','))].join('\n');
@@ -1306,16 +1317,18 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 // Runs once every script has loaded.
 function boot(){ resetDaily(); resetEpisode(); resetWorkout(); showHealthDay(); openView('today'); window.Photo?.resume?.(); }
 </script>
-<script src="catalog.js?v=19"></script>
-<script src="commonfoods.js?v=19"></script>
-<script src="game.js?v=19"></script>
-<script src="food.js?v=19"></script>
-<script src="plan.js?v=19"></script>
-<script src="today.js?v=19"></script>
-<script src="calendar.js?v=19"></script>
-<script src="photo.js?v=19"></script>
-<script src="gameui.js?v=19"></script>
-<script src="sync.js?v=19"></script>
+<script src="catalog.js?v=21"></script>
+<script src="commonfoods.js?v=21"></script>
+<script src="journey.js?v=21"></script>
+<script src="game.js?v=21"></script>
+<script src="food.js?v=21"></script>
+<script src="plan.js?v=21"></script>
+<script src="today.js?v=21"></script>
+<script src="calendar.js?v=21"></script>
+<script src="photo.js?v=21"></script>
+<script src="journeyui.js?v=21"></script>
+<script src="gameui.js?v=21"></script>
+<script src="sync.js?v=21"></script>
 <script>boot();</script>
 </body>
 </html>
